@@ -94,7 +94,7 @@
   window.addEventListener('hashchange', router);
 
   // ======================================================================
-  // TODAY — speak the day, check, confirm
+  // TODAY — 1 speak · 2 check · 3 receipts
   // ======================================================================
   const EXAMPLES = {
     te: 'అందరూ వచ్చారు, లక్ష్మి సగం రోజు, మురుగన్ రాలేదు. రమేష్ కి 500 అడ్వాన్స్ ఇచ్చాను',
@@ -103,48 +103,69 @@
     ta: 'எல்லாரும் வந்தாங்க, லக்ஷ்மி அரை நாள், ரமேஷ் 500 அட்வான்ஸ்',
     kn: 'ಎಲ್ಲರೂ ಬಂದರು, ಲಕ್ಷ್ಮಿ ಅರ್ಧ ದಿನ, ರಮೇಶ್ 500 ಅಡ್ವಾನ್ಸ್',
   };
+  const HELLO = { te: 'నమస్కారం', hi: 'नमस्ते', ta: 'வணக்கம்', kn: 'ನಮಸ್ಕಾರ', mr: 'नमस्कार', bn: 'নমস্কার', en: 'Hello' };
+
+  let transcript = '';     // what was heard / typed, kept across re-renders
+  let typing = false;      // keyboard mode
+
+  const initials = (n) => String(n || '?').trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+  const avatar = (name) => {
+    let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 360;
+    return `<span class="avatar" style="--h:${h}">${esc(initials(name))}</span>`;
+  };
+
+  function stepper(active) {
+    const steps = ['Speak', 'Check', 'Receipts'];
+    return `<ol class="stepper">${steps.map((s, i) => `<li class="${i + 1 < active ? 'done' : i + 1 === active ? 'active' : ''}"><span>${i + 1 < active ? '✓' : i + 1}</span>${s}</li>`).join('')}</ol>`;
+  }
 
   function renderToday() {
     const s = state.settings;
     const lang = s.employerLang || 'te';
     const active = state.workers.filter((w) => w.active !== false);
     const micOk = Listener.supported();
+    const step = lastSaved ? 3 : draft ? 2 : 1;
+    const firstName = (s.employerName || '').split(/[\s(]/)[0];
     $app.innerHTML = `
-      <section class="card hero">
-        <div class="row between wrap">
-          <div>
-            <h1>Speak today's hisaab</h1>
-            <p class="muted">Say who came, half day, absent, advance and payments — in your own language.</p>
-          </div>
-          <div class="row gap wrap">
-            <label class="field small">Date <input type="date" id="date" value="${esc((draft && draft.date) || today())}"></label>
-            <label class="field small">I speak <select id="lang">${langOptions(lang, true)}</select></label>
-          </div>
+      <section class="today-head">
+        <div>
+          <div class="hello">${esc(HELLO[lang] || 'Hello')}${firstName ? ', ' + esc(firstName) : ''} 👋</div>
+          <h1>Speak today's hisaab</h1>
         </div>
-
-        <div class="mic-wrap">
-          <button id="mic" class="mic ${micOk ? '' : 'disabled'}" aria-label="Tap and speak">
-            <span class="mic-icon">🎙️</span>
-          </button>
-          <div id="micHint" class="mic-hint">${micOk ? 'Tap the mic and speak. Tap again to stop.' : 'Voice input needs Chrome or Edge. You can type below (or dictate with Wispr Flow).'}</div>
-        </div>
-
-        <label class="field">What you said <span class="muted">(you can edit or type)</span>
-          <textarea id="transcript" rows="3" placeholder="e.g. ${esc(EXAMPLES[lang] || EXAMPLES.en)}">${esc((draft && draft.transcript) || '')}</textarea>
-        </label>
-        <div id="interim" class="interim"></div>
         <div class="row gap wrap">
-          <button id="understand" class="btn primary">✨ Understand</button>
-          <button id="example" class="btn ghost">Try an example</button>
-          ${state.ai.llm.enabled ? '<span class="pill ok">AI parser on</span>' : '<span class="pill" title="Set LLM_API_KEY to use an AI model. The built-in parser works without it.">Built-in parser</span>'}
+          <label class="chip-input">📅 <input type="date" id="date" value="${esc((draft && draft.date) || today())}"></label>
+          <label class="chip-input">🗣️ <select id="lang">${langOptions(lang, true)}</select></label>
         </div>
+      </section>
+      ${stepper(step)}
+
+      <section class="card speak-card">
+        <div class="mic-zone">
+          <button id="mic" class="mic ${micOk ? '' : 'disabled'}" aria-label="Tap and speak"><span class="mic-icon">🎙️</span></button>
+          <div id="micHint" class="mic-hint">${micOk ? 'Tap and say who came, half day, absent, advance, paid' : 'Voice needs Chrome or Edge — tap ⌨️ to type'}</div>
+        </div>
+
+        <div id="bubble" class="bubble ${transcript || typing ? '' : 'empty'} ${typing ? 'editing' : ''}">
+          <textarea id="transcript" rows="2" ${typing ? '' : 'readonly'} placeholder="${typing ? 'Type here… e.g. ' + esc(EXAMPLES[lang] || EXAMPLES.en) : 'Your words will appear here'}">${esc(transcript)}</textarea>
+          <div id="interim" class="interim"></div>
+          <div class="bubble-actions">
+            <button class="icon-pill" id="typeBtn" title="Type or edit">${typing ? '✓ Done' : '⌨️ Type / edit'}</button>
+            <button class="icon-pill" id="clearBtn" title="Clear" ${transcript ? '' : 'hidden'}>✕ Clear</button>
+            <span class="grow"></span>
+            <button class="icon-pill" id="example">💡 Example</button>
+          </div>
+        </div>
+        <div class="row gap wrap center-row" id="understandRow" ${transcript && (typing || !draft) ? '' : 'hidden'}>
+          <button id="understand" class="btn primary">✨ Understand</button>
+        </div>
+        <p class="tiny muted center">Made a mistake while speaking? Just say it again — <em>"not 500, I gave him 200"</em> — the last thing you say wins.</p>
       </section>
 
       <section id="review"></section>
 
-      <section class="card">
-        <h2>Workers today <span class="muted">(${active.length})</span></h2>
-        <div class="chips">${active.map((w) => `<a class="chip" href="#/worker/${w.id}">${esc(w.name)} <small>${rupees(w.wage)}/day · ${esc(w.lang)}</small></a>`).join('') || '<span class="muted">No workers yet. <a href="#/workers">Add workers</a></span>'}</div>
+      <section class="card soft">
+        <div class="row between"><h2>Your workers <span class="muted">(${active.length})</span></h2><a href="#/workers" class="btn small ghost">＋ Add</a></div>
+        <div class="people">${active.map((w) => `<a class="person" href="#/worker/${w.id}">${avatar(w.name)}<span>${esc(w.name)}<small>${rupees(w.wage)} · ${esc(w.lang)}</small></span></a>`).join('') || '<span class="muted">No workers yet.</span>'}</div>
       </section>`;
 
     const $t = document.getElementById('transcript');
@@ -152,64 +173,116 @@
     const $mic = document.getElementById('mic');
     const $interim = document.getElementById('interim');
     const $hint = document.getElementById('micHint');
-
-    $lang.onchange = async () => {
-      state.settings.employerLang = $lang.value;
-      $t.placeholder = 'e.g. ' + (EXAMPLES[$lang.value] || EXAMPLES.en);
-      api('PUT', '/api/settings', { employerLang: $lang.value }).catch(() => {});
+    const $bubble = document.getElementById('bubble');
+    const syncButtons = () => {
+      transcript = $t.value;
+      $bubble.classList.toggle('empty', !transcript && !typing);
+      document.getElementById('clearBtn').hidden = !transcript;
+      document.getElementById('understandRow').hidden = !transcript;
     };
 
+    $lang.onchange = () => {
+      state.settings.employerLang = $lang.value;
+      api('PUT', '/api/settings', { employerLang: $lang.value }).catch(() => {});
+    };
+    const grow = () => { $t.style.height = 'auto'; $t.style.height = Math.max(48, $t.scrollHeight) + 'px'; };
+    $t.oninput = () => { syncButtons(); grow(); };
+    grow();
+
+    document.getElementById('typeBtn').onclick = () => {
+      if (typing && $t.value.trim()) { typing = false; transcript = $t.value; understand(); return; }
+      typing = !typing; transcript = $t.value; renderToday();
+      if (typing) { const el = document.getElementById('transcript'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    };
+    document.getElementById('clearBtn').onclick = () => { clearToday(); };
+
     $mic.onclick = () => {
-      if (!micOk) { toast('Voice input needs Chrome or Edge. Please type instead.', 'warn'); $t.focus(); return; }
+      if (!micOk) { toast('Voice input needs Chrome or Edge. Tap ⌨️ to type.', 'warn'); return; }
       if (listener.active) { listener.stop(); return; }
+      $bubble.classList.remove('empty');
       const ok = listener.start(speechCode($lang.value), {
         initial: $t.value,
-        onText: (full, interim) => { $t.value = full.replace(/,\s*$/, ''); $interim.textContent = interim; },
+        onText: (full, interim) => { $t.value = full.replace(/,\s*$/, ''); $interim.textContent = interim; transcript = $t.value; grow(); },
         onEnd: (full) => {
           $mic.classList.remove('listening'); $interim.textContent = '';
-          $hint.textContent = 'Tap the mic and speak. Tap again to stop.';
-          if (full) { $t.value = full; understand(); }
+          $hint.textContent = 'Tap again to add more, or ✕ Clear to start over';
+          if (full) { $t.value = full; transcript = full; understand(); } else syncButtons();
         },
         onError: (err) => {
           $mic.classList.remove('listening');
-          const msg = err === 'not-allowed' ? 'Microphone permission was blocked. Allow the mic in the address bar, or type instead.'
+          const msg = err === 'not-allowed' ? 'Microphone is blocked. Allow it from the address bar, or tap ⌨️ to type.'
             : err === 'no-speech' ? 'Did not hear anything. Try again, a little closer to the mic.'
-              : err === 'network' ? 'Voice input needs internet (the browser sends audio to its speech service).'
-                : err === 'language-not-supported' ? 'This browser does not support that language for voice input. Try Chrome, or type.'
-                  : 'Voice input error: ' + err;
-          toast(msg, 'warn');
+              : err === 'network' ? 'Voice input needs internet (Chrome sends audio to its speech service).'
+                : err === 'language-not-supported' ? 'This browser cannot listen in that language. Try Chrome, or type.'
+                  : err === 'aborted' ? '' : 'Voice input error: ' + err;
+          if (msg) toast(msg, 'warn');
         },
       });
-      if (ok) { $mic.classList.add('listening'); $hint.textContent = 'Listening… speak now. Tap to stop.'; }
+      if (ok) { $mic.classList.add('listening'); $hint.textContent = 'Listening… tap to stop'; }
     };
 
     document.getElementById('example').onclick = () => {
-      $t.value = EXAMPLES[$lang.value] || EXAMPLES.te;
-      understand();
+      typing = false; transcript = EXAMPLES[$lang.value] || EXAMPLES.te; $t.value = transcript; understand();
     };
-    document.getElementById('understand').onclick = understand;
-
-    async function understand() {
-      const text = $t.value.trim();
-      if (!text) { toast('Say or type something first.', 'warn'); return; }
-      const date = document.getElementById('date').value || today();
-      let result = null;
-      if (state.ai.llm.enabled) {
-        try { result = await api('POST', '/api/ai/parse', { transcript: text }); }
-        catch (e) { toast('AI parser failed (' + e.message + '). Using built-in parser.', 'warn'); }
-      }
-      if (!result) result = parse(text, active);
-      draft = {
-        date, transcript: text, lang: speechCode($lang.value), unmatched: result.unmatched || [],
-        items: result.items.map((it) => {
-          const w = workerById(it.workerId);
-          return { workerId: it.workerId, name: w ? w.name : it.name, wage: w ? w.wage : 0, work: it.work, advance: it.advance || 0, payment: it.payment || 0, flags: it.flags || [] };
-        }),
-      };
-      renderReview();
-    }
+    document.getElementById('understand').onclick = () => { typing = false; transcript = $t.value; understand(); };
 
     if (draft) renderReview();
+    else if (lastSaved) renderSaved(lastSaved);
+  }
+
+  function clearToday() {
+    if (listener.active) listener.stop();
+    transcript = ''; typing = false; draft = null; lastSaved = null;
+    renderToday();
+  }
+
+  async function understand() {
+    const text = (transcript || '').trim();
+    if (!text) { toast('Say or type something first.', 'warn'); return; }
+    const date = (document.getElementById('date') || {}).value || today();
+    const langSel = (document.getElementById('lang') || {}).value || state.settings.employerLang || 'te';
+    const active = state.workers.filter((w) => w.active !== false);
+    let result = null;
+    if (state.ai.llm.enabled) {
+      try { result = await api('POST', '/api/ai/parse', { transcript: text }); }
+      catch (e) { toast('AI parser failed (' + e.message + '). Using built-in parser.', 'warn'); }
+    }
+    const local = parse(text, active);
+    if (!result) result = local;
+    lastSaved = null;
+    draft = {
+      date, transcript: text, lang: speechCode(langSel), unmatched: result.unmatched || [],
+      newNames: local.newNames || [],
+      items: result.items.map((it) => {
+        const w = workerById(it.workerId);
+        return { workerId: it.workerId, name: w ? w.name : it.name, lang: w ? w.lang : '', wage: w ? w.wage : 0, work: it.work, advance: it.advance || 0, payment: it.payment || 0, flags: it.flags || [] };
+      }),
+    };
+    renderToday();
+    const rv = document.getElementById('review');
+    if (rv) rv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ---------- step 2: check ----------
+  function amountWarning(it) {
+    const big = it.wage ? it.wage * 5 : 5000;
+    const w = [];
+    if (it.advance > big) w.push(`Advance ${rupees(it.advance)} is more than 5 days' wage — check it`);
+    if (it.payment > big * 4) w.push(`Payment ${rupees(it.payment)} looks very high — check it`);
+    return w;
+  }
+
+  function workSeg(it, i) {
+    const opts = [[1, 'Full'], [0.5, 'Half'], [0, 'Absent']];
+    const isDays = it.work !== null && it.work > 1;
+    return `<div class="seg" role="group" aria-label="Work">
+      ${opts.map(([v, l]) => `<button type="button" class="${it.work === v ? 'on' : ''}" data-i="${i}" data-work="${v}">${l}</button>`).join('')}
+      <span class="seg-days ${isDays ? 'on' : ''}">
+        <button type="button" data-i="${i}" data-days="-1" aria-label="fewer days">−</button>
+        <b>${isDays ? it.work : '·'}</b> days
+        <button type="button" data-i="${i}" data-days="1" aria-label="more days">＋</button>
+      </span>
+    </div>`;
   }
 
   function renderReview() {
@@ -217,37 +290,59 @@
     if (!$r || !draft) return;
     const notListed = state.workers.filter((w) => w.active !== false && !draft.items.some((i) => i.workerId === w.id));
     const total = draft.items.reduce((s, it) => s + (Number(it.work) || 0) * it.wage, 0);
+    const adv = draft.items.reduce((s, it) => s + (Number(it.advance) || 0), 0);
+    const paid = draft.items.reduce((s, it) => s + (Number(it.payment) || 0), 0);
     $r.innerHTML = `
       <div class="card review">
         <div class="row between wrap">
-          <h2>Check and confirm · ${esc(I18N.fmtDate(draft.date, 'en'))}</h2>
-          <span class="muted">Wages today: <strong>${rupees(total)}</strong></span>
+          <h2>Check · ${esc(I18N.fmtDate(draft.date, 'en'))}</h2>
+          <span class="muted tiny">Tap anything to change it</span>
         </div>
-        ${draft.unmatched.length ? `<div class="notice warn">Could not match a worker in: ${draft.unmatched.map((u) => `<em>“${esc(u)}”</em>`).join(', ')}. <a href="#/workers">Add the worker</a> or add a row below.</div>` : ''}
-        ${draft.items.length ? '' : '<div class="notice">Nobody recognised yet. Add rows below or try speaking the names clearly.</div>'}
-        <div class="table-wrap"><table class="review-table">
-          <thead><tr><th>Worker</th><th>Work</th><th>Wage/day</th><th>Advance ₹</th><th>Paid ₹</th><th>Earned</th><th></th></tr></thead>
-          <tbody>
-            ${draft.items.map((it, i) => `
-              <tr class="${it.flags.includes('amount-type-unclear') ? 'flag' : ''}">
-                <td><strong>${esc(it.name)}</strong>${it.flags.includes('amount-type-unclear') ? '<div class="tiny warn-text">Amount: advance or payment? Check.</div>' : ''}</td>
-                <td><select data-i="${i}" data-f="work">
-                  ${[['', '—'], ['1', 'Full day'], ['0.5', 'Half day'], ['0', 'Absent'], ['2', '2 days'], ['3', '3 days'], ['4', '4 days'], ['5', '5 days'], ['6', '6 days'], ['7', '7 days']]
-                    .map(([v, l]) => `<option value="${v}" ${String(it.work === null ? '' : it.work) === v ? 'selected' : ''}>${l}</option>`).join('')}
-                  ${it.work !== null && ![0, 0.5, 1, 2, 3, 4, 5, 6, 7].includes(Number(it.work)) ? `<option value="${it.work}" selected>${it.work} days</option>` : ''}
-                </select></td>
-                <td><input type="number" min="0" step="10" data-i="${i}" data-f="wage" value="${it.wage}"></td>
-                <td><input type="number" min="0" step="50" data-i="${i}" data-f="advance" value="${it.advance || ''}" placeholder="0"></td>
-                <td><input type="number" min="0" step="50" data-i="${i}" data-f="payment" value="${it.payment || ''}" placeholder="0"></td>
-                <td class="num">${rupees((Number(it.work) || 0) * it.wage)}</td>
-                <td><button class="icon-btn" data-remove="${i}" title="Remove">✕</button></td>
-              </tr>`).join('')}
-          </tbody>
-        </table></div>
-        ${notListed.length ? `<div class="row gap wrap add-row">
-          <select id="addRow"><option value="">+ Add a worker to this day…</option>${notListed.map((w) => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>
-        </div>` : ''}
-        <div class="row gap wrap end">
+
+        ${draft.newNames.map((n, k) => `
+          <div class="newname" data-k="${k}">
+            <div>👤 New name heard: <strong>${esc(n.name)}</strong>${n.heard !== n.name ? ` <span class="muted">(${esc(n.heard)})</span>` : ''}</div>
+            <form class="row gap wrap" data-newname="${k}">
+              <select name="lang" title="Their language">${langOptions('hi', false)}</select>
+              <input name="wage" type="number" min="0" step="10" value="600" title="Wage per day" style="width:90px">
+              <input name="name" value="${esc(n.name)}" title="Name" style="width:120px">
+              <button class="btn small primary">＋ Add ${esc(n.name)}</button>
+            </form>
+          </div>`).join('')}
+        ${draft.unmatched.length && !draft.newNames.length ? `<div class="notice warn">Could not match a worker in: ${draft.unmatched.map((u) => `<em>“${esc(u)}”</em>`).join(', ')}.</div>` : ''}
+        ${draft.items.length ? '' : '<div class="notice">Nobody recognised yet. Add a worker below, or speak the names clearly.</div>'}
+
+        <div class="entry-list">
+          ${draft.items.map((it, i) => {
+            const warns = amountWarning(it);
+            const unclear = it.flags.includes('amount-type-unclear');
+            return `<div class="entry ${unclear || warns.length ? 'flag' : ''}">
+              <div class="entry-head">
+                ${avatar(it.name)}
+                <div class="grow"><strong>${esc(it.name)}</strong><div class="tiny muted">₹<input class="inline-num" type="number" min="0" step="10" data-i="${i}" data-f="wage" value="${it.wage}">/day</div></div>
+                <div class="earned">${rupees((Number(it.work) || 0) * it.wage)}</div>
+                <button class="icon-btn" data-remove="${i}" title="Remove">✕</button>
+              </div>
+              ${workSeg(it, i)}
+              <div class="money">
+                <label>Advance ₹<input type="number" min="0" step="50" data-i="${i}" data-f="advance" value="${it.advance || ''}" placeholder="0"></label>
+                <label>Paid ₹<input type="number" min="0" step="50" data-i="${i}" data-f="payment" value="${it.payment || ''}" placeholder="0"></label>
+              </div>
+              ${unclear ? `<div class="ask">Was ${rupees(it.payment)} an <button data-i="${i}" data-as="advance">advance</button> or a <button data-i="${i}" data-as="payment">wage payment</button>?</div>` : ''}
+              ${warns.map((w) => `<div class="ask">⚠️ ${esc(w)}</div>`).join('')}
+              ${it.flags.includes('corrected') ? '<div class="tiny ok-text">✓ Used your correction</div>' : ''}
+            </div>`;
+          }).join('')}
+        </div>
+
+        ${notListed.length ? `<select id="addRow" class="add-row"><option value="">＋ Add someone else to this day…</option>${notListed.map((w) => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>` : ''}
+
+        <div class="totals">
+          <div><span>Wages</span><strong>${rupees(total)}</strong></div>
+          <div><span>Advance</span><strong>${rupees(adv)}</strong></div>
+          <div><span>Paid</span><strong>${rupees(paid)}</strong></div>
+        </div>
+        <div class="row gap end">
           <button class="btn ghost" id="discard">Discard</button>
           <button class="btn primary big" id="confirm" ${draft.items.length ? '' : 'disabled'}>✅ Confirm & make receipts</button>
         </div>
@@ -256,22 +351,56 @@
     $r.querySelectorAll('[data-f]').forEach((el) => {
       el.onchange = () => {
         const it = draft.items[Number(el.dataset.i)];
-        const f = el.dataset.f;
-        if (f === 'work') it.work = el.value === '' ? null : Number(el.value);
-        else it[f] = Number(el.value) || 0;
-        if (f === 'advance' || f === 'payment') it.flags = it.flags.filter((x) => x !== 'amount-type-unclear');
+        it[el.dataset.f] = Number(el.value) || 0;
+        if (el.dataset.f === 'advance' || el.dataset.f === 'payment') it.flags = it.flags.filter((x) => x !== 'amount-type-unclear');
+        renderReview();
+      };
+    });
+    $r.querySelectorAll('[data-work]').forEach((el) => {
+      el.onclick = () => { const it = draft.items[Number(el.dataset.i)]; const v = Number(el.dataset.work); it.work = it.work === v ? null : v; renderReview(); };
+    });
+    $r.querySelectorAll('[data-days]').forEach((el) => {
+      el.onclick = () => {
+        const it = draft.items[Number(el.dataset.i)];
+        const cur = it.work !== null && it.work > 1 ? it.work : 1;
+        it.work = Math.max(1, Math.min(31, cur + Number(el.dataset.days)));
+        renderReview();
+      };
+    });
+    $r.querySelectorAll('[data-as]').forEach((el) => {
+      el.onclick = () => {
+        const it = draft.items[Number(el.dataset.i)];
+        const amt = it.payment || it.advance;
+        if (el.dataset.as === 'advance') { it.advance = amt; it.payment = 0; } else { it.payment = amt; it.advance = 0; }
+        it.flags = it.flags.filter((x) => x !== 'amount-type-unclear');
         renderReview();
       };
     });
     $r.querySelectorAll('[data-remove]').forEach((el) => {
       el.onclick = () => { draft.items.splice(Number(el.dataset.remove), 1); renderReview(); };
     });
+    $r.querySelectorAll('[data-newname]').forEach((form) => {
+      form.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const n = draft.newNames[Number(form.dataset.newname)];
+        try {
+          const aliases = [n.heard].filter((a) => a && a !== form.name.value);
+          await api('POST', '/api/workers', { name: form.name.value, aliases, lang: form.lang.value, wage: form.wage.value });
+          toast(form.name.value + ' added ✓');
+          await refresh();
+          const keepDate = draft.date;
+          transcript = draft.transcript;
+          await understand();
+          if (draft) draft.date = keepDate;
+        } catch (e) { toast(e.message, 'warn'); }
+      };
+    });
     const add = document.getElementById('addRow');
     if (add) add.onchange = () => {
       const w = workerById(add.value);
-      if (w) { draft.items.push({ workerId: w.id, name: w.name, wage: w.wage, work: 1, advance: 0, payment: 0, flags: [] }); renderReview(); }
+      if (w) { draft.items.push({ workerId: w.id, name: w.name, lang: w.lang, wage: w.wage, work: 1, advance: 0, payment: 0, flags: [] }); renderReview(); }
     };
-    document.getElementById('discard').onclick = () => { draft = null; $r.innerHTML = ''; };
+    document.getElementById('discard').onclick = clearToday;
     document.getElementById('confirm').onclick = confirmDay;
   }
 
@@ -283,47 +412,53 @@
         date: draft.date, transcript: draft.transcript, lang: draft.lang, source: 'voice',
         items: draft.items.map((it) => ({ workerId: it.workerId, work: it.work, wage: it.wage, advance: it.advance, payment: it.payment })),
       });
-      lastSaved = out;
-      draft = null;
       await refresh();
-      renderSaved(out);
+      draft = null; transcript = ''; typing = false; lastSaved = out;
+      renderToday();
+      const rv = document.getElementById('review');
+      if (rv) rv.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
       toast('Could not save: ' + e.message, 'warn');
       btn.disabled = false; btn.textContent = '✅ Confirm & make receipts';
     }
   }
 
+  // ---------- step 3: receipts ----------
   function renderSaved(out) {
     const $r = document.getElementById('review');
-    document.getElementById('transcript').value = '';
+    if (!$r) return;
     $r.innerHTML = `
       <div class="card saved">
-        <h2>Saved ✅ Receipts ready for ${out.receipts.length} worker${out.receipts.length === 1 ? '' : 's'}</h2>
-        <p class="muted">Each worker hears their own receipt in their language and answers Correct / Wrong. Play it to them now, or send the link on WhatsApp.</p>
+        <div class="row between wrap">
+          <h2>✅ Saved — ${out.receipts.length} receipt${out.receipts.length === 1 ? '' : 's'} ready</h2>
+          <button class="btn small ghost" id="newDay">🎙️ Speak another</button>
+        </div>
+        <p class="muted">Play each receipt to the worker in their language, or send it on WhatsApp. They answer ✅ or ❌.</p>
         <div class="receipt-list">${out.receipts.map((r) => receiptRow(r)).join('')}</div>
       </div>`;
     wireReceiptRows($r);
+    document.getElementById('newDay').onclick = clearToday;
   }
 
   function receiptRow(r) {
     const w = workerById(r.workerId) || { name: '?', lang: 'en', phone: '' };
     return `<div class="receipt-row" data-token="${r.id}">
-      <div><strong>${esc(w.name)}</strong> <span class="pill">${esc(langLabel(w.lang))}</span>
-        <div class="tiny muted">${esc(I18N.fmtDate(r.date, 'en'))} · Balance after: ${rupees(r.balanceAfter)} · ${statusBadge(r.status)}</div></div>
+      <div class="row gap">${avatar(w.name)}<div><strong>${esc(w.name)}</strong> <span class="pill">${esc(langLabel(w.lang))}</span>
+        <div class="tiny muted">${esc(I18N.fmtDate(r.date, 'en'))} · balance ${rupees(r.balanceAfter)} · ${statusBadge(r.status)}</div></div></div>
       <div class="row gap wrap">
         <button class="btn small" data-play="${r.id}">🔊 Play</button>
-        <a class="btn small ghost" href="#/r/${r.id}" target="_blank" rel="noopener">Open worker view</a>
-        <button class="btn small ghost" data-wa="${r.id}">WhatsApp</button>
-        <button class="btn small ghost" data-copy="${r.id}">Copy link</button>
+        <a class="btn small ghost" href="#/r/${r.id}" target="_blank" rel="noopener">📱 Worker view</a>
+        <button class="btn small ghost wa" data-wa="${r.id}">WhatsApp</button>
+        <button class="btn small ghost" data-copy="${r.id}" title="Copy link">🔗</button>
       </div>
     </div>`;
   }
 
   function statusBadge(s) {
-    if (s === 'correct') return '<span class="pill ok">✔ Worker said correct</span>';
-    if (s === 'wrong') return '<span class="pill bad">✖ Worker said wrong</span>';
-    if (s === 'void') return '<span class="pill">Cancelled</span>';
-    return '<span class="pill wait">Waiting for worker</span>';
+    if (s === 'correct') return '<span class="pill ok">✔ correct</span>';
+    if (s === 'wrong') return '<span class="pill bad">✖ says wrong</span>';
+    if (s === 'void') return '<span class="pill">cancelled</span>';
+    return '<span class="pill wait">waiting</span>';
   }
 
   function wireReceiptRows(root) {
@@ -357,55 +492,71 @@
   function renderWorkers() {
     const ws = state.workers;
     const totalDue = ws.reduce((s, w) => s + Math.max(0, w.balance), 0);
+    const lang = state.settings.employerLang || 'te';
     $app.innerHTML = `
+      <section class="card add-card">
+        <h1>Add a worker</h1>
+        <div class="voice-add">
+          <button id="addMic" class="mic small-mic" aria-label="Speak to add a worker"><span class="mic-icon">🎙️</span></button>
+          <div>
+            <strong>Just say it:</strong> name, their language, daily wage
+            <div class="muted">e.g. “Gopal, Hindi, 600” · “గోపాల్ తెలుగు 500” · “गोपाल हिंदी छह सौ”</div>
+            <div id="addHeard" class="interim"></div>
+          </div>
+        </div>
+        <form id="addWorker" class="grid-form">
+          <label class="field">Name <input name="name" required placeholder="Gopal"></label>
+          <label class="field">Their language <select name="lang">${langOptions('hi', false)}</select></label>
+          <label class="field">Wage per day ₹ <input name="wage" type="number" min="0" step="10" value="600" required></label>
+          <label class="field">Phone <span class="muted">(WhatsApp)</span> <input name="phone" inputmode="tel" placeholder="98xxxxxxxx"></label>
+          <input type="hidden" name="aliases">
+          <div class="field end-self"><button class="btn primary">＋ Add worker</button></div>
+        </form>
+      </section>
+
       <section class="card">
-        <div class="row between wrap"><h1>Workers</h1><span class="muted">Total due to workers: <strong>${rupees(totalDue)}</strong></span></div>
+        <div class="row between wrap"><h2>Workers</h2><span class="muted">Total due: <strong>${rupees(totalDue)}</strong></span></div>
         <div class="worker-grid">
           ${ws.map((w) => `
             <a class="worker-card ${w.active === false ? 'inactive' : ''}" href="#/worker/${w.id}">
-              <div class="row between"><strong>${esc(w.name)}</strong><span class="pill">${esc(w.lang)}</span></div>
+              <div class="row gap">${avatar(w.name)}<div class="grow"><strong>${esc(w.name)}</strong><div class="tiny muted">${esc(langLabel(w.lang))}</div></div></div>
               <div class="big-num ${w.balance < 0 ? 'neg' : ''}">${rupees(Math.abs(w.balance))}</div>
-              <div class="tiny muted">${w.balance < 0 ? 'advance to recover' : w.balance > 0 ? 'due to worker' : 'settled'} · ${w.days} days · ${rupees(w.wage)}/day</div>
+              <div class="tiny muted">${w.balance < 0 ? 'advance to recover' : w.balance > 0 ? 'due to worker' : 'settled'} · ${w.days} day${w.days === 1 ? '' : 's'} · ${rupees(w.wage)}/day</div>
               <div class="row gap tiny">${w.pending ? `<span class="pill wait">${w.pending} waiting</span>` : ''}${w.disputed ? `<span class="pill bad">${w.disputed} disputed</span>` : ''}</div>
             </a>`).join('') || '<p class="muted">No workers yet.</p>'}
         </div>
-      </section>
-      <section class="card">
-        <h2>Add a worker</h2>
-        <form id="addWorker" class="grid-form">
-          <label class="field">Name <input name="name" required placeholder="Ramesh"></label>
-          <label class="field">Name as you say it <span class="muted">(optional)</span>
-            <span class="row gap"><input name="aliases" placeholder="రమేష్, रमेश"><button type="button" class="btn small" id="sayName" title="Speak the name">🎙️</button></span>
-          </label>
-          <label class="field">Worker's language <select name="lang">${langOptions('hi', false)}</select></label>
-          <label class="field">Wage per day ₹ <input name="wage" type="number" min="0" step="10" value="600" required></label>
-          <label class="field">Phone (for WhatsApp) <input name="phone" inputmode="tel" placeholder="98xxxxxxxx"></label>
-          <div class="field end-self"><button class="btn primary">Add worker</button></div>
-        </form>
       </section>`;
 
     const form = document.getElementById('addWorker');
-    document.getElementById('sayName').onclick = () => {
-      const lang = state.settings.employerLang || 'te';
+    const $mic = document.getElementById('addMic');
+    const $heard = document.getElementById('addHeard');
+    const fill = (text) => {
+      const p = window.BoloParser.parseWorkerSpeech(text);
+      if (p.name) form.name.value = p.name;
+      if (p.alias && p.alias !== p.name) form.aliases.value = p.alias;
+      if (p.lang) form.lang.value = p.lang;
+      if (p.wage) form.wage.value = p.wage;
+    };
+    $mic.onclick = () => {
+      if (!Listener.supported()) { toast('Voice input needs Chrome or Edge.', 'warn'); return; }
+      if (listener.active) { listener.stop(); return; }
       const ok = listener.start(speechCode(lang), {
-        onText: (full, interim) => { form.aliases.value = (full || interim).replace(/[,.]\s*$/, ''); },
-        onEnd: () => {},
-        onError: (e) => toast('Voice input: ' + e, 'warn'),
+        onText: (full, interim) => { const t = (full + ' ' + interim).trim(); $heard.textContent = '“' + t + '”'; fill(t); },
+        onEnd: (full) => { $mic.classList.remove('listening'); if (full) { fill(full); toast('Check the details and tap Add'); } },
+        onError: (e) => { $mic.classList.remove('listening'); if (e !== 'aborted') toast('Voice input: ' + e, 'warn'); },
       });
-      if (ok) toast('Say the name now…');
-      else toast('Voice input needs Chrome or Edge.', 'warn');
+      if (ok) $mic.classList.add('listening');
     };
     form.onsubmit = async (ev) => {
       ev.preventDefault();
       const fd = new FormData(form);
       try {
         await api('POST', '/api/workers', { name: fd.get('name'), aliases: fd.get('aliases'), lang: fd.get('lang'), wage: fd.get('wage'), phone: fd.get('phone') });
-        toast('Worker added');
+        toast(fd.get('name') + ' added ✓');
         await refresh(); renderWorkers();
       } catch (e) { toast(e.message, 'warn'); }
     };
   }
-
   async function renderWorker(id) {
     const d = await api('GET', '/api/workers/' + id);
     const w = d.worker, b = d.balance;

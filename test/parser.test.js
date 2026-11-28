@@ -77,3 +77,39 @@ test('Receipts exist in every worker language', () => {
     assert.ok(lines.join(' ').includes('700'), lang);
   }
 });
+
+test('Corrections replace, they do not add up', () => {
+  const r = P.parse("Today Ramesh came, and I have given him 500. Okay, it's not 500, I have given him 200", W);
+  assert.strictEqual(get(r, 'r').work, 1);
+  assert.strictEqual(get(r, 'r').payment, 200);
+  const t = P.parse('రమేష్ వచ్చాడు, అతనికి 500 ఇచ్చాను, కాదు 200 ఇచ్చాను', W);
+  assert.strictEqual(get(t, 'r').payment, 200);
+  const h = P.parse('रमेश को 500 नहीं 200 दिया', W);
+  assert.strictEqual(get(h, 'r').payment, 200);
+  const a = P.parse('Ramesh 500 advance, actually 400', W);
+  assert.strictEqual(get(a, 'r').advance, 400);
+});
+
+test('Spoken hundreds in any ending: rendu vandalu / vandalo / one word', () => {
+  for (const s of ['Ramesh ki rendu vandhalo ichanu', 'రమేష్ కి రెండు వందలో ఇచ్చాను', 'రమేష్ కి రెండువందలు ఇచ్చాను', 'రమేష్ కి 2 వందలు ఇచ్చాను']) {
+    assert.strictEqual(get(P.parse(s, W), 'r').payment, 200, s);
+  }
+  assert.strictEqual(get(P.parse('Ramesh paid 2,500', W), 'r').payment, 2500);
+});
+
+test('Names never read as numbers (Lakshmi is not lakh)', () => {
+  const r = P.parse('లక్ష్మి రాలేదు', W);
+  assert.strictEqual(get(r, 'l').work, 0);
+});
+
+test('Unknown spoken name is offered as a new worker', () => {
+  const r = P.parse('గోపాల్ వచ్చాడు', W);
+  assert.strictEqual(r.newNames[0].name, 'Gopal');
+  assert.strictEqual(r.newNames[0].heard, 'గోపాల్');
+});
+
+test('Add a worker by voice', () => {
+  assert.deepStrictEqual(P.parseWorkerSpeech('Gopal, Hindi, 600'), { name: 'Gopal', alias: 'Gopal', lang: 'hi', wage: 600 });
+  const t = P.parseWorkerSpeech('గోపాల్ తెలుగు 500 రూపాయలు');
+  assert.strictEqual(t.name, 'Gopal'); assert.strictEqual(t.lang, 'te'); assert.strictEqual(t.wage, 500);
+});

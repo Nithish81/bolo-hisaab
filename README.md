@@ -30,7 +30,9 @@ Open **http://localhost:3000**. The app starts with 5 demo workers and 3 days of
    - Hindi: `सब आए, राजू आधा दिन, मुरुगन नहीं आया, रमेश को 500 एडवांस दिया`
    - English: `Everyone came, Lakshmi half day, Murugan absent, Ramesh 500 advance`
 
-   …or just press **Try an example**.
+   …or just press **💡 Example**, or tap **⌨️ Type / edit** to type.
+   - Change your mind mid-sentence? Just say it: *"I gave him 500… no, not 500, 200"*. The last thing you say wins.
+   - New worker? Say their name and the app offers **＋ Add Gopal** in one tap. On the Workers tab you can add someone by saying *"Gopal, Hindi, 600"*.
 2. Check the table (edit anything), then **Confirm & make receipts**.
 3. Press **🔊 Play** to hear a worker's receipt in *their* language, or **Open worker view**. This is the page the worker opens on their phone from WhatsApp. Tap ✅ or ❌ (and say what's wrong).
 4. **Workers** shows each worker's running balance; **Record payment** settles it and sends a new receipt. **Days** shows every spoken day word for word, with each worker's answer.

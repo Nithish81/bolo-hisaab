@@ -140,13 +140,19 @@
       prefix: ['poorthi', 'purthi', 'mulu'] },
     present: { exact: ['came', 'come', 'aaya', 'aaye', 'aayi', 'aae', 'aaen', 'aai', 'aayaa', 'aala', 'aale', 'present', 'hajar', 'haajar', 'hazir', 'haazir', 'hajir', 'worked', 'kaam', 'pani'],
       prefix: ['vacc', 'vachh', 'vach', 'vacch', 'vandh', 'vanth', 'band', 'esech', 'eseche', 'chesad', 'chesar', 'chesin'] },
-    absent: { exact: ['absent', 'leave', 'nahi', 'nahin', 'nahii', 'naahi', 'nai', 'illa', 'illai', 'chutti', 'chhutti', 'off', 'not'],
+    absent: { exact: ['absent', 'leave', 'chutti', 'chhutti', 'off'],
       prefix: ['raledu', 'raaledu', 'raale', 'rale', 'selav', 'varal', 'varavil', 'barlil', 'barali', 'aseni', 'asheni', 'gairhaj', 'gerhaj'] },
     advance: { exact: ['uchal', 'agau', 'peshgi', 'agrim', 'upfront', 'munduga'],
       prefix: ['advan', 'adwan', 'edvan', 'edwan', 'adavan', 'edavan', 'mungad', 'munpan', 'munbana'] },
     payment: { exact: ['paid', 'pay', 'diya', 'diye', 'di', 'dile', 'dilo', 'dilam', 'ichanu', 'icchanu', 'ichchanu', 'icha', 'iccha', 'ichi', 'kotte', 'koduthen', 'kuduthen', 'koduthe', 'clear', 'settle', 'settled', 'given', 'gave'],
       prefix: ['payment', 'ichhan', 'icchan', 'ichan', 'chellin', 'cellin', 'koduth', 'kodut', 'kuduth', 'diyech', 'jeeth', 'jitam', 'tankh', 'mazdoori', 'majduri'] },
     days: { exact: ['din', 'dina', 'day', 'days', 'roju', 'rojulu', 'rojul', 'naal', 'naalu', 'nal', 'dinam', 'divas', 'diwas', 'dibas', 'dibos'], prefix: [] },
+    // Negations: "not came" = absent, "not 500" = cancel that number, "500 kaadu" = cancel
+    neg: { exact: ['not', 'nahi', 'nahin', 'nahii', 'naahi', 'nai', 'illa', 'illai', 'no', 'kaadu', 'kadu', 'kaadhu', 'alla', 'nako'], prefix: [] },
+    // Self-corrections: what follows replaces what was said before
+    fix: { exact: ['actually', 'sorry', 'correction', 'wait', 'instead', 'matlab', 'ante', 'balki'], prefix: ['correct'] },
+    // "him / her / to him": refers to the last worker mentioned
+    pronoun: { exact: ['him', 'her', 'he', 'she', 'them', 'they', 'usko', 'unko', 'usne', 'unhe', 'unhone', 'isko', 'atanu', 'ataniki', 'ataniki', 'atadu', 'aame', 'aameki', 'aamekii', 'vaadu', 'vaadiki', 'vadiki', 'aayana', 'aayanaki', 'avanukku', 'avalukku', 'avan', 'aval', 'avanige', 'avalige', 'tyala', 'tila'], prefix: [] },
     sep: { exact: ['and', 'aur', 'or', 'mariyu', 'inka', 'inkaa', 'tarvata', 'then', 'phir', 'matte', 'mattu', 'ebong', 'aani', 'also'], prefix: [] },
     rupee: { exact: ['rs', 'rupees', 'rupee', 'rupaye', 'rupaya', 'rupay', 'rupayalu', 'rupayi', 'rupai', 'taka', 'rupaai', 'rupa', 'inr'], prefix: [] },
   };
@@ -172,10 +178,28 @@
   };
   const NUM_MULT = {
     hundred: 100, sau: 100, vanda: 100, vandalu: 100, vandala: 100, vandha: 100, nooru: 100, nuru: 100,
-    thousand: 1000, hazaar: 1000, hajaar: 1000, hazar: 1000, hajar: 1000, veyyi: 1000, veyi: 1000, velu: 1000, vela: 1000, ayiram: 1000, savira: 1000, haajar: 1000,
+    lakh: 100000, laakh: 100000, lakhs: 100000, thousand: 1000, hazaar: 1000, hajaar: 1000, hazar: 1000, hajar: 1000, veyyi: 1000, veyi: 1000, velu: 1000, vela: 1000, ayiram: 1000, savira: 1000, haajar: 1000,
   };
   const NUM_UNITS_N = new Map(Object.entries(NUM_UNITS).map(([k, v]) => [norm(k), v]));
   const NUM_MULT_N = new Map(Object.entries(NUM_MULT).map(([k, v]) => [norm(k), v]));
+  // Spoken endings vary a lot (vandalu, vandala, vandalo, vandhaloo...), so match by stem too
+  const MULT_STEMS = [['vand', 100], ['nur', 100], ['hundred', 100], ['veyi', 1000], ['vel', 1000], ['hajar', 1000], ['hajaar', 1000], ['thousand', 1000], ['ayira', 1000], ['savir', 1000]]
+    .map(([k, v]) => [norm(k), v]);
+  function multValue(key) {
+    if (NUM_MULT_N.has(key)) return NUM_MULT_N.get(key);
+    for (const [stem, v] of MULT_STEMS) if (key.startsWith(stem) && key.length <= stem.length + 4) return v;
+    return 0;
+  }
+  // "renduvandalu" / "paanchsau" written as one word → [2, 100]
+  function splitCompound(key) {
+    for (const [u, uv] of NUM_UNITS_N) {
+      if (u.length >= 2 && key.startsWith(u) && key.length > u.length) {
+        const m = multValue(key.slice(u.length));
+        if (m) return { unit: uv, mult: m };
+      }
+    }
+    return null;
+  }
 
   // ---------- Fuzzy matching ----------
   function lev(a, b) {
@@ -248,6 +272,7 @@
   // ---------- 4. Tokenise + classify ----------
   function tokenize(text) {
     const out = [];
+    text = String(text).replace(/(\d),(?=\d{2,3}\b)/g, '$1');
     // split on punctuation (kept as separators) and whitespace
     const re = /([,.;!?।॥\n]+)|([^\s,.;!?।॥\n]+)/g;
     let m;
@@ -266,13 +291,19 @@
       const key = wordKey(t.raw);
       t.key = key;
       if (/^\d+(\.\d+)?$/.test(key)) { t.kind = 'num'; t.value = parseFloat(key); continue; }
+      // A worker's exact name wins over everything else (so "Lakshmi" never reads as "lakh")
+      const strong = matchName(key, nameIndex);
+      if (strong && strong.score >= 0.95) { t.kind = 'name'; t.worker = strong; continue; }
       if (NUM_UNITS_N.has(key)) { t.kind = 'numword'; t.value = NUM_UNITS_N.get(key); continue; }
-      if (NUM_MULT_N.has(key)) { t.kind = 'mult'; t.value = NUM_MULT_N.get(key); continue; }
+      const mv = multValue(key);
+      if (mv) { t.kind = 'mult'; t.value = mv; continue; }
+      const comp = splitCompound(key);
+      if (comp) { t.kind = 'num'; t.value = comp.unit * comp.mult; continue; }
       // Keywords before names, so "aaya" never matches a worker called Aaya by accident... unless exact
       const nm = matchName(key, nameIndex);
       if (nm && nm.score >= 0.95) { t.kind = 'name'; t.worker = nm; continue; }
       let kw = null;
-      for (const kind of ['sep', 'rupee', 'days', 'advance', 'payment', 'half', 'full', 'absent', 'present', 'all']) {
+      for (const kind of ['sep', 'rupee', 'days', 'neg', 'fix', 'pronoun', 'advance', 'payment', 'half', 'full', 'absent', 'present', 'all']) {
         if (isKw(kind, key)) { kw = kind; break; }
       }
       if (kw) { t.kind = kw; continue; }
@@ -310,15 +341,26 @@
   }
 
   // ---------- 5. Walk the words ----------
+  // Fillers that are never a worker's name (used when guessing a new name)
+  const NOT_NAMES = new Set(['today', 'yesterday', 'okay', 'ok', 'its', 'it', 'is', 'was', 'i', 'have', 'has', 'had', 'the', 'a', 'an', 'to', 'for', 'of', 'my', 'me', 'we', 'did', 'do', 'and', 'so', 'also', 'only', 'more', 'extra', 'just', 'then', 'came', 'work', 'day',
+    'aaj', 'kal', 'ne', 'ko', 'ki', 'ka', 'ke', 'hai', 'tha', 'thi', 'maine', 'mene', 'main', 'ivala', 'ivvala', 'eeroju', 'ee', 'ninna', 'nenu', 'naa', 'ki', 'ku', 'gaaru', 'garu', 'inru', 'naan', 'indu', 'naanu', 'aamhi', 'mi', 'aami', 'aaj', 'ajke', 'kooli', 'kuli', 'majuri', 'wage', 'wages', 'money', 'paisa', 'paise', 'dabbulu', 'dabbu'].map(norm));
+
+  function displayName(raw) {
+    const lat = transliterateWord(raw).replace(/aa/g, 'a').replace(/ii/g, 'i').replace(/uu/g, 'u').replace(/[^a-z]/gi, '');
+    return lat ? lat.charAt(0).toUpperCase() + lat.slice(1).toLowerCase() : raw;
+  }
+
   function parse(text, workers) {
     const nameIndex = buildNameIndex(workers || []);
     const tokens = mergeNumbers(classify(tokenize(String(text || '')), nameIndex));
     const items = new Map(); // workerId -> item
     const unmatched = [];
+    const newNames = [];
     let allPresent = false;
+    let lastGroup = [];
 
     const getItem = (w) => {
-      if (!items.has(w.id)) items.set(w.id, { workerId: w.id, name: w.name, work: null, advance: 0, payment: 0, flags: [], heard: [] });
+      if (!items.has(w.id)) items.set(w.id, { workerId: w.id, name: w.name, work: null, advance: null, payment: null, flags: [], heard: [] });
       return items.get(w.id);
     };
 
@@ -326,37 +368,51 @@
     let groupAll = false;
     let attrs = newAttrs();
     let snippet = [];
+    let others = [];     // unrecognised words in this clause (possible new names)
 
-    function newAttrs() { return { half: false, full: false, absent: false, present: false, advance: false, payment: false, days: null, amounts: [], any: false }; }
+    function newAttrs() { return { half: false, full: false, absent: false, present: false, advance: false, payment: false, days: null, amounts: [], any: false, pronoun: false, fix: false }; }
 
     function flush() {
       const a = attrs;
-      if (!group.length && !groupAll) {
-        if (a.any) unmatched.push(snippet.join(' '));
+      let target = group;
+      // "...I gave HIM 200" / "sorry, 300" → the worker just talked about
+      if (!group.length && !groupAll && a.any && (a.pronoun || a.fix || !others.length) && lastGroup.length) target = lastGroup;
+
+      if (!target.length && !groupAll) {
+        if (a.any) {
+          unmatched.push(snippet.join(' '));
+          const cand = others.find((o) => o.key.length >= 3 && !NOT_NAMES.has(o.key) && !/^\d/.test(o.key));
+          if (cand && !newNames.some((n) => n.key === cand.key)) newNames.push({ heard: cand.raw, name: displayName(cand.raw), key: cand.key, snippet: snippet.join(' ') });
+        }
       } else {
         let work = null;
-        if (a.absent && !a.half && !a.full) work = 0;
+        if (a.absent && !a.half && !a.full && a.days == null) work = 0;
         else if (a.half) work = 0.5;
         else if (a.days != null) work = a.days;
         else if (a.full || a.present) work = 1;
-        else if (!a.amounts.length && !a.advance && !a.payment) work = 1; // just named → came
+        else if (target === group && !a.amounts.length && !a.advance && !a.payment && !a.fix) work = 1; // just named → came
 
         if (groupAll) {
           if (work !== 0 && work !== null) allPresent = work;
           else if (work === null && !a.amounts.length) allPresent = 1;
         }
-        for (const w of group) {
+        // The last thing said wins: a later amount REPLACES an earlier one for the same worker.
+        const amt = a.amounts.length ? a.amounts[a.amounts.length - 1] : null;
+        for (const w of target) {
           const it = getItem(w);
           it.heard.push(snippet.join(' '));
           if (work !== null) it.work = work;
-          for (const amt of a.amounts) {
-            if (a.advance) it.advance += amt;
-            else if (a.payment) it.payment += amt;
-            else { it.payment += amt; if (!it.flags.includes('amount-type-unclear')) it.flags.push('amount-type-unclear'); }
+          if (amt !== null) {
+            if (a.advance) it.advance = amt;
+            else if (a.payment) { it.payment = amt; it.flags = it.flags.filter((f) => f !== 'amount-type-unclear'); }
+            else if (it.advance !== null && it.payment === null) it.advance = amt;   // correction of the advance just said
+            else { it.payment = amt; if (!it.flags.includes('amount-type-unclear')) it.flags.push('amount-type-unclear'); }
+            if (a.fix || target !== group) { if (!it.flags.includes('corrected')) it.flags.push('corrected'); }
           }
         }
+        if (target.length) lastGroup = target;
       }
-      group = []; groupAll = false; attrs = newAttrs(); snippet = [];
+      group = []; groupAll = false; attrs = newAttrs(); snippet = []; others = [];
     }
 
     for (let i = 0; i < tokens.length; i++) {
@@ -373,15 +429,35 @@
         groupAll = true; snippet.push(t.raw); continue;
       }
       snippet.push(t.raw);
+      if (t.kind === 'neg') {
+        // "not 500" / "nahi 500" → that number is being cancelled
+        // Only English "not" negates the NEXT number ("not 500"). kaadu / nahi / alla come
+        // after the number in Indian languages ("500 kaadu"), handled at the number itself;
+        // before a number they mean "no, it's 200" → a correction.
+        const n1 = tokens[i + 1], n2 = tokens[i + 2];
+        const nextNum = n1 && n1.kind === 'num' ? n1 : (n1 && n2 && n2.kind === 'num' && ['rupee', 'other'].includes(n1.kind) ? n2 : null);
+        if (nextNum) {
+          if (t.key === norm('not')) nextNum.cancelled = true;
+          attrs.fix = true; continue;
+        }
+        attrs.absent = true; attrs.any = true; continue;
+      }
+      if (t.kind === 'fix') { attrs.fix = true; continue; }
+      if (t.kind === 'pronoun') { attrs.pronoun = true; continue; }
       if (t.kind === 'num') {
+        if (t.cancelled) continue;
         const next = tokens[i + 1];
+        // "500 kaadu" / "500 nahi" → cancelled
+        if (next && next.kind === 'neg' && !(tokens[i + 2] && ['present', 'days'].includes(tokens[i + 2].kind))) { attrs.fix = true; i++; continue; }
         if (next && next.kind === 'days') { attrs.days = t.value; attrs.any = true; i++; snippet.push(next.raw); continue; }
         if (t.value >= 10) { attrs.amounts.push(t.value); attrs.any = true; }
         continue;
       }
       if (['half', 'full', 'absent', 'present', 'advance', 'payment'].includes(t.kind)) {
         attrs[t.kind] = true; attrs.any = true;
+        continue;
       }
+      if (t.kind === 'other') others.push({ raw: t.raw, key: t.key });
     }
     flush();
 
@@ -392,13 +468,37 @@
       }
     }
 
+    const out = Array.from(items.values());
+    for (const it of out) { it.advance = it.advance || 0; it.payment = it.payment || 0; }
     return {
       transcript: text,
-      items: Array.from(items.values()),
+      items: out,
       unmatched: unmatched.filter((s) => s.trim()),
+      newNames: newNames.map(({ heard, name, snippet }) => ({ heard, name, snippet })),
       allPresent: !!allPresent,
     };
   }
 
-  return { parse, transliterateWord, norm, wordKey, matchName, buildNameIndex, tokenize };
+  /**
+   * "Gopal, Hindi, 600" / "గోపాల్ తెలుగు 500 రూపాయలు" → {name, alias, lang, wage}
+   */
+  const LANG_WORDS = [['hind', 'hi'], ['telug', 'te'], ['tamil', 'ta'], ['tamij', 'ta'], ['kanad', 'kn'], ['kana', 'kn'], ['marat', 'mr'], ['beng', 'bn'], ['bang', 'bn'], ['engl', 'en'], ['angr', 'en'], ['ingl', 'en']].map(([k, v]) => [norm(k), v]);
+  function parseWorkerSpeech(text) {
+    const toks = mergeNumbers(classify(tokenize(String(text || '')), []));
+    const res = { name: '', alias: '', lang: null, wage: null };
+    for (const t of toks) {
+      if (t.kind === 'sep' || t.kind === 'rupee' || t.kind === 'days') continue;
+      if (t.kind === 'num') { if (t.value >= 50) res.wage = t.value; continue; }
+      const key = t.key || wordKey(t.raw);
+      const lang = LANG_WORDS.find(([k]) => key.startsWith(k));
+      if (lang) { res.lang = lang[1]; continue; }
+      if (!res.name && key.length >= 2 && !NOT_NAMES.has(key) && t.kind === 'other') {
+        res.alias = t.raw;
+        res.name = /^[a-z]/i.test(t.raw) ? t.raw.charAt(0).toUpperCase() + t.raw.slice(1) : displayName(t.raw);
+      }
+    }
+    return res;
+  }
+
+  return { parse, parseWorkerSpeech, displayName, transliterateWord, norm, wordKey, matchName, buildNameIndex, tokenize };
 });
