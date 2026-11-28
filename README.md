@@ -3,6 +3,8 @@
 **A spoken wage ledger for daily-wage work.** The employer (a mestri on a building site, or a farmer) speaks the day's hisaab in their own language: who came, half day, absent, advance, payment. Each worker then hears a voice receipt **in their own language** and taps **Correct ✅ or Wrong ❌**.
 
 > Built for the Wispr Flow × Scaler HackOS hackathon (Round 2 prototype).
+>
+> **Try it live:** https://bolo-hisaab.onrender.com (free hosting: the first visit after a quiet spell can take ~50 s to wake up). Use Chrome or Edge; Edge has Telugu/Hindi voices built in.
 
 ## Why
 
