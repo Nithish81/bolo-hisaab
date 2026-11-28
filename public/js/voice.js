@@ -89,7 +89,7 @@
     if (!window.speechSynthesis) return { ok: false, reason: 'This browser cannot speak. Please read the text.' };
     const voice = findVoice(bcp);
     if (!voice && lang2 !== 'en') {
-      return { ok: false, reason: 'No ' + bcp + ' voice is installed on this device. The text is shown on screen — on Android, Chrome has Indian voices built in.' };
+      return { ok: false, code: 'no-voice', lang: lang2, reason: 'This browser has no ' + bcp + ' voice. Open in Microsoft Edge or on an Android phone to hear it — the text is on screen.' };
     }
     return new Promise((resolve) => {
       const u = new SpeechSynthesisUtterance(text);

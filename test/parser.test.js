@@ -113,3 +113,15 @@ test('Add a worker by voice', () => {
   const t = P.parseWorkerSpeech('గోపాల్ తెలుగు 500 రూపాయలు');
   assert.strictEqual(t.name, 'Gopal'); assert.strictEqual(t.lang, 'te'); assert.strictEqual(t.wage, 500);
 });
+
+test('Every screen label exists in Telugu, Hindi and English', () => {
+  const UI = require('../public/js/ui-text.js');
+  for (const k of UI.keys) {
+    for (const l of ['en', 'te', 'hi']) assert.ok(UI.t(l, k).length > 0, k + ' ' + l);
+    assert.notStrictEqual(UI.t('te', k), UI.t('hi', k), 'te and hi should differ: ' + k);
+  }
+  assert.ok(UI.t('te', 'confirm').includes('నిర్ధారించి'));
+  assert.strictEqual(UI.t('ta', 'confirm'), UI.t('en', 'confirm')); // non-UI languages fall back to English
+  const rb = UI.readBack('hi', [{ name: 'रमेश', work: 1, advance: 500, payment: 0 }]);
+  assert.ok(rb.join(' ').includes('एडवांस 500 रुपये'));
+});

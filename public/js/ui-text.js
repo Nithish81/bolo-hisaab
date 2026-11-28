@@ -1,0 +1,221 @@
+/*
+ * Employer-screen text in Telugu, Hindi and English.
+ * The employer's language setting drives BOTH voice input and these screens,
+ * so switching Telugu → Hindi changes every label at once.
+ * (Worker receipts in 7 languages live in i18n.js.)
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.BoloUI = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const UI_LANGS = ['te', 'hi', 'en'];
+
+  const S = {
+    nav_today: ['Today', 'ఈ రోజు', 'आज'],
+    nav_workers: ['Workers', 'కూలీలు', 'मज़दूर'],
+    nav_days: ['Days', 'రోజులు', 'दिन'],
+    nav_settings: ['Settings', 'సెట్టింగ్స్', 'सेटिंग्स'],
+
+    hello: ['Hello', 'నమస్కారం', 'नमस्ते'],
+    title_today: ["Speak today's hisaab", 'ఈ రోజు హిసాబ్ చెప్పండి', 'आज का हिसाब बोलिए'],
+    step_speak: ['Speak', 'చెప్పండి', 'बोलिए'],
+    step_check: ['Check', 'సరిచూడండి', 'जाँचिए'],
+    step_receipts: ['Receipts', 'రసీదులు', 'रसीदें'],
+    mic_hint: ['Tap and say who came, half day, absent, advance, paid', 'నొక్కి చెప్పండి — ఎవరు వచ్చారు, సగం రోజు, రాలేదు, అడ్వాన్స్, ఇచ్చిన డబ్బు', 'दबाकर बोलिए — कौन आया, आधा दिन, नहीं आया, एडवांस, भुगतान'],
+    mic_hint_nomic: ['Voice needs Chrome or Edge — tap ⌨️ to type', 'వాయిస్ కోసం Chrome లేదా Edge వాడండి — టైప్ చేయడానికి ⌨️ నొక్కండి', 'आवाज़ के लिए Chrome या Edge चाहिए — टाइप करने के लिए ⌨️ दबाइए'],
+    listening: ['Listening… tap to stop', 'వింటున్నాను… ఆపడానికి నొక్కండి', 'सुन रहा हूँ… रोकने के लिए दबाइए'],
+    mic_again: ['Tap again to add more, or ✕ Clear to start over', 'ఇంకా చెప్పడానికి మళ్ళీ నొక్కండి, లేదా ✕ తో తుడిచివేయండి', 'और जोड़ने के लिए फिर दबाइए, या ✕ से मिटाइए'],
+    bubble_empty: ['Your words will appear here', 'మీ మాటలు ఇక్కడ కనిపిస్తాయి', 'आपके शब्द यहाँ दिखेंगे'],
+    type_here: ['Type here… e.g. ', 'ఇక్కడ టైప్ చేయండి… ఉదా: ', 'यहाँ टाइप करें… जैसे: '],
+    type_edit: ['⌨️ Type / edit', '⌨️ టైప్ / సవరించు', '⌨️ टाइप / बदलें'],
+    done: ['✓ Done', '✓ అయిపోయింది', '✓ हो गया'],
+    clear: ['✕ Clear', '✕ తుడిచివేయి', '✕ मिटाएँ'],
+    example: ['💡 Example', '💡 ఉదాహరణ', '💡 उदाहरण'],
+    understand: ['✨ Understand', '✨ అర్థం చేసుకో', '✨ समझो'],
+    tip_fix: ['Made a mistake? Just say it again — “not 500, I gave him 200”. The last thing you say wins.', 'తప్పు చెప్పారా? మళ్ళీ చెప్పండి — “500 కాదు, 200 ఇచ్చాను”. చివరగా చెప్పిందే లెక్క.', 'गलती हो गई? फिर से बोलिए — “500 नहीं, 200 दिया”। जो आख़िर में बोलेंगे, वही माना जाएगा।'],
+    your_workers: ['Your workers', 'మీ కూలీలు', 'आपके मज़दूर'],
+    add: ['＋ Add', '＋ చేర్చు', '＋ जोड़ें'],
+    no_workers: ['No workers yet.', 'ఇంకా కూలీలు లేరు.', 'अभी कोई मज़दूर नहीं।'],
+
+    check_title: ['Check', 'సరిచూడండి', 'जाँचिए'],
+    tap_change: ['Tap anything to change it', 'ఏదైనా మార్చాలంటే నొక్కండి', 'कुछ भी बदलने के लिए दबाइए'],
+    new_name: ['New name heard:', 'కొత్త పేరు వినిపించింది:', 'नया नाम सुना:'],
+    add_name: ['＋ Add {0}', '＋ {0} ని చేర్చు', '＋ {0} को जोड़ें'],
+    no_match: ['Could not match a worker in:', 'ఈ మాటల్లో కూలీ దొరకలేదు:', 'इसमें कोई मज़दूर नहीं मिला:'],
+    nobody: ['Nobody recognised yet. Add a worker below, or speak the names clearly.', 'ఇంకా ఎవరూ గుర్తించబడలేదు. కింద కూలీని చేర్చండి, లేదా పేర్లు స్పష్టంగా చెప్పండి.', 'अभी कोई पहचाना नहीं गया। नीचे मज़दूर जोड़िए, या नाम साफ़ बोलिए।'],
+    per_day: ['/day', '/రోజు', '/दिन'],
+    full: ['Full', 'పూర్తి', 'पूरा'],
+    half: ['Half', 'సగం', 'आधा'],
+    absent: ['Absent', 'రాలేదు', 'नहीं आया'],
+    days_unit: ['days', 'రోజులు', 'दिन'],
+    advance: ['Advance', 'అడ్వాన్స్', 'एडवांस'],
+    paid: ['Paid', 'ఇచ్చింది', 'भुगतान'],
+    wages: ['Wages', 'కూలి', 'मज़दूरी'],
+    ask_type: ['{0}: advance or wage payment?', '{0}: అడ్వాన్సా లేక కూలి చెల్లింపా?', '{0}: एडवांस या मज़दूरी का भुगतान?'],
+    pay_btn: ['Wage payment', 'కూలి చెల్లింపు', 'मज़दूरी भुगतान'],
+    warn_adv: ["Advance {0} is more than 5 days' wage — check it", 'అడ్వాన్స్ {0} — 5 రోజుల కూలి కంటే ఎక్కువ, ఒకసారి చూడండి', 'एडवांस {0} — 5 दिन की मज़दूरी से ज़्यादा है, एक बार देख लीजिए'],
+    warn_pay: ['Payment {0} looks very high — check it', 'చెల్లింపు {0} చాలా ఎక్కువగా ఉంది — ఒకసారి చూడండి', 'भुगतान {0} बहुत ज़्यादा लग रहा है — देख लीजिए'],
+    corrected: ['✓ Used your correction', '✓ మీ సవరణ తీసుకున్నాం', '✓ आपका सुधार ले लिया'],
+    add_other: ['＋ Add someone else to this day…', '＋ ఈ రోజుకి ఇంకొకరిని చేర్చండి…', '＋ इस दिन में किसी और को जोड़ें…'],
+    discard: ['Discard', 'రద్దు', 'रद्द करें'],
+    confirm: ['✅ Confirm & make receipts', '✅ నిర్ధారించి రసీదులు తయారుచేయి', '✅ पक्का करें और रसीदें बनाएँ'],
+    saving: ['Saving…', 'సేవ్ అవుతోంది…', 'सेव हो रहा है…'],
+    hear_back: ['🔊 Hear it back', '🔊 మళ్ళీ వినండి', '🔊 फिर से सुनें'],
+    heard_title: ['What I understood', 'నేను అర్థం చేసుకున్నది', 'मैंने जो समझा'],
+
+    saved: ['Saved — {0} receipts ready', 'సేవ్ అయింది — {0} రసీదులు సిద్ధం', 'सेव हो गया — {0} रसीदें तैयार'],
+    speak_another: ['🎙️ Speak another', '🎙️ ఇంకొకటి చెప్పండి', '🎙️ और बोलिए'],
+    saved_hint: ['Play each receipt to the worker in their language, or send it on WhatsApp. They answer ✅ or ❌.', 'ప్రతి రసీదు కూలీకి వారి భాషలో వినిపించండి, లేదా WhatsApp లో పంపండి. వారు ✅ లేదా ❌ తో జవాబిస్తారు.', 'हर रसीद मज़दूर को उनकी भाषा में सुनाइए, या WhatsApp पर भेजिए। वे ✅ या ❌ से जवाब देंगे।'],
+    play: ['🔊 Play', '🔊 వినిపించు', '🔊 सुनाएँ'],
+    worker_view: ['📱 Worker view', '📱 కూలీ స్క్రీన్', '📱 मज़दूर स्क्रीन'],
+    copy_link: ['Copy link', 'లింక్ కాపీ', 'लिंक कॉपी'],
+    balance: ['balance', 'బాకీ', 'बकाया'],
+    st_correct: ['✔ correct', '✔ సరి అన్నారు', '✔ सही बताया'],
+    st_wrong: ['✖ says wrong', '✖ తప్పు అన్నారు', '✖ गलत बताया'],
+    st_void: ['cancelled', 'రద్దు', 'रद्द'],
+    st_wait: ['waiting', 'ఎదురుచూస్తోంది', 'इंतज़ार'],
+    link_copied: ['Link copied', 'లింక్ కాపీ అయింది', 'लिंक कॉपी हो गया'],
+
+    add_worker_title: ['Add a worker', 'కూలీని చేర్చండి', 'मज़दूर जोड़ें'],
+    just_say: ['Just say it:', 'చెప్పండి చాలు:', 'बस बोलिए:'],
+    just_say_rest: ['name, their language, daily wage', 'పేరు, వారి భాష, రోజు కూలి', 'नाम, उनकी भाषा, रोज़ की मज़दूरी'],
+    eg: ['e.g.', 'ఉదా:', 'जैसे:'],
+    f_name: ['Name', 'పేరు', 'नाम'],
+    f_lang: ['Their language', 'వారి భాష', 'उनकी भाषा'],
+    f_wage: ['Wage per day ₹', 'రోజు కూలి ₹', 'रोज़ की मज़दूरी ₹'],
+    f_phone: ['Phone (WhatsApp)', 'ఫోన్ (WhatsApp)', 'फ़ोन (WhatsApp)'],
+    add_worker_btn: ['＋ Add worker', '＋ కూలీని చేర్చు', '＋ मज़दूर जोड़ें'],
+    workers: ['Workers', 'కూలీలు', 'मज़दूर'],
+    total_due: ['Total due:', 'మొత్తం బాకీ:', 'कुल बकाया:'],
+    adv_recover: ['advance to recover', 'రావాల్సిన అడ్వాన్స్', 'वसूलना बाकी एडवांस'],
+    due_worker: ['due to worker', 'కూలీకి ఇవ్వాల్సింది', 'मज़दूर को देना है'],
+    settled: ['settled', 'లెక్క సరి', 'हिसाब बराबर'],
+    n_days: ['{0} days', '{0} రోజులు', '{0} दिन'],
+    n_waiting: ['{0} waiting', '{0} ఎదురుచూపు', '{0} इंतज़ार में'],
+    n_disputed: ['{0} disputed', '{0} అభ్యంతరం', '{0} आपत्ति'],
+    added: ['{0} added ✓', '{0} చేర్చబడ్డారు ✓', '{0} जुड़ गए ✓'],
+    check_add: ['Check the details and tap Add', 'వివరాలు చూసి “చేర్చు” నొక్కండి', 'जानकारी देखकर “जोड़ें” दबाइए'],
+
+    all_workers: ['← All workers', '← అందరు కూలీలు', '← सभी मज़दूर'],
+    days_worked: ['days worked', 'పని రోజులు', 'काम के दिन'],
+    earned: ['earned', 'సంపాదన', 'कमाई'],
+    advances: ['advances', 'అడ్వాన్సులు', 'एडवांस'],
+    paid_l: ['paid', 'ఇచ్చింది', 'दिया'],
+    pay_now: ['Pay now ₹', 'ఇప్పుడు ఇవ్వండి ₹', 'अभी दें ₹'],
+    record_pay: ['💸 Record payment & send receipt', '💸 చెల్లింపు నమోదు చేసి రసీదు పంపు', '💸 भुगतान दर्ज करें और रसीद भेजें'],
+    receipts: ['Receipts', 'రసీదులు', 'रसीदें'],
+    no_receipts: ['No receipts yet.', 'ఇంకా రసీదులు లేవు.', 'अभी कोई रसीद नहीं।'],
+    ledger: ['Ledger', 'ఖాతా', 'खाता'],
+    date: ['Date', 'తేదీ', 'तारीख'],
+    what: ['What', 'వివరం', 'क्या'],
+    amount: ['Amount', 'మొత్తం', 'रकम'],
+    nothing: ['Nothing yet', 'ఇంకా ఏమీ లేదు', 'अभी कुछ नहीं'],
+    edit: ['Edit', 'సవరించు', 'बदलें'],
+    alias_f: ['Name as you say it', 'మీరు పిలిచే పేరు', 'जैसे आप नाम बोलते हैं'],
+    status: ['Status', 'స్థితి', 'स्थिति'],
+    working: ['Working', 'పనిలో ఉన్నారు', 'काम पर'],
+    left: ['Left', 'వెళ్ళిపోయారు', 'छोड़ दिया'],
+    save: ['Save', 'సేవ్', 'सेव करें'],
+    saved_t: ['Saved', 'సేవ్ అయింది', 'सेव हो गया'],
+    pay_saved: ['Payment saved — receipt ready', 'చెల్లింపు నమోదైంది — రసీదు సిద్ధం', 'भुगतान दर्ज — रसीद तैयार'],
+    full_day: ['Full day', 'పూర్తి రోజు', 'पूरा दिन'],
+    half_day: ['Half day', 'సగం రోజు', 'आधा दिन'],
+    payment: ['Payment', 'చెల్లింపు', 'भुगतान'],
+
+    days_title: ['Days', 'రోజులు', 'दिन'],
+    days_sub: ['Every day you spoke, exactly as you said it, and how each worker answered.', 'మీరు చెప్పిన ప్రతి రోజు — మీ మాటల్లోనే — ప్రతి కూలీ ఇచ్చిన జవాబుతో.', 'हर दिन जो आपने बोला — आपके ही शब्दों में — और हर मज़दूर का जवाब।'],
+    n_correct: ['{0} correct', '{0} సరి', '{0} सही'],
+    n_wrong: ['{0} wrong', '{0} తప్పు', '{0} गलत'],
+    cancel_day: ['Cancel this day', 'ఈ రోజు రద్దు చేయి', 'यह दिन रद्द करें'],
+    cancelled: ['Cancelled', 'రద్దు అయింది', 'रद्द'],
+    confirm_cancel: ['Cancel this whole day? Its entries will not count.', 'ఈ రోజంతా రద్దు చేయాలా? ఇందులోని లెక్కలు లెక్కలోకి రావు.', 'पूरा दिन रद्द करें? इसकी एंट्री नहीं गिनी जाएँगी।'],
+    no_days: ['No days yet.', 'ఇంకా రోజులు లేవు.', 'अभी कोई दिन नहीं।'],
+
+    settings: ['Settings', 'సెట్టింగ్స్', 'सेटिंग्स'],
+    your_name: ['Your name', 'మీ పేరు', 'आपका नाम'],
+    your_lang: ['Your language', 'మీ భాష', 'आपकी भाषा'],
+    lang_note: ['The screens and voice input both follow this language.', 'స్క్రీన్లు, వాయిస్ రెండూ ఈ భాషలోనే.', 'स्क्रीन और आवाज़ दोनों इसी भाषा में।'],
+    services: ['Voice & AI services', 'వాయిస్ & AI సేవలు', 'आवाज़ और AI सेवाएँ'],
+    services_sub: ['Bolo Hisaab works fully without any keys. Keys only add optional upgrades.', 'బోలో హిసాబ్ ఏ key లేకుండానే పూర్తిగా పనిచేస్తుంది. Keys అదనపు సదుపాయాలకు మాత్రమే.', 'बोलो हिसाब बिना किसी key के पूरा चलता है। Keys सिर्फ़ अतिरिक्त सुविधाओं के लिए हैं।'],
+    ready: ['Ready', 'సిద్ధం', 'तैयार'],
+    not_avail: ['Not available', 'అందుబాటులో లేదు', 'उपलब्ध नहीं'],
+    on: ['On', 'ఆన్', 'चालू'],
+    voice_input: ['Voice input (browser speech recognition)', 'వాయిస్ ఇన్‌పుట్ (బ్రౌజర్)', 'आवाज़ इनपुट (ब्राउज़र)'],
+    builtin_parser: ['Built-in multilingual parser', 'అంతర్నిర్మిత బహుభాషా పార్సర్', 'बिल्ट-इन बहुभाषी पार्सर'],
+    voices: ['Voices on this device', 'ఈ పరికరంలో ఉన్న గొంతులు', 'इस डिवाइस पर आवाज़ें'],
+    voices_note: ['If a language shows —, this browser cannot read it aloud. Use Microsoft Edge or an Android phone; the text still shows.', '— ఉన్న భాషను ఈ బ్రౌజర్ చదవలేదు. Microsoft Edge లేదా Android ఫోన్ వాడండి; టెక్స్ట్ మాత్రం కనిపిస్తుంది.', 'जिस भाषा के आगे — है, उसे यह ब्राउज़र पढ़ नहीं सकता। Microsoft Edge या Android फ़ोन इस्तेमाल करें; टेक्स्ट फिर भी दिखेगा।'],
+    demo: ['Demo data', 'డెమో డేటా', 'डेमो डेटा'],
+    reset_demo: ['Reset to demo workers', 'డెమో కూలీలతో మళ్ళీ మొదలుపెట్టు', 'डेमो मज़दूरों से फिर शुरू करें'],
+    start_empty: ['Start empty', 'ఖాళీగా మొదలుపెట్టు', 'खाली शुरू करें'],
+    confirm_reset: ['Replace all data with the demo workers?', 'మొత్తం డేటాను డెమో కూలీలతో మార్చాలా?', 'सारा डेटा डेमो मज़दूरों से बदलें?'],
+    confirm_clear: ['Delete everything and start empty?', 'అంతా తొలగించి ఖాళీగా మొదలుపెట్టాలా?', 'सब मिटाकर खाली शुरू करें?'],
+    demo_loaded: ['Demo data loaded', 'డెమో డేటా లోడ్ అయింది', 'डेमो डेटा लोड हो गया'],
+    cleared: ['All data cleared', 'డేటా అంతా తొలగించబడింది', 'सारा डेटा मिट गया'],
+
+    say_first: ['Say or type something first.', 'ముందు ఏదైనా చెప్పండి లేదా టైప్ చేయండి.', 'पहले कुछ बोलिए या टाइप कीजिए।'],
+    mic_blocked: ['Microphone is blocked. Allow it from the address bar, or tap ⌨️ to type.', 'మైక్ బ్లాక్ అయింది. అడ్రస్ బార్‌లో అనుమతించండి, లేదా ⌨️ నొక్కి టైప్ చేయండి.', 'माइक ब्लॉक है। एड्रेस बार से अनुमति दें, या ⌨️ दबाकर टाइप करें।'],
+    no_speech: ['Did not hear anything. Try again, a little closer to the mic.', 'ఏమీ వినిపించలేదు. మైక్ దగ్గరగా మళ్ళీ చెప్పండి.', 'कुछ सुनाई नहीं दिया। माइक के पास फिर बोलिए।'],
+    net: ['Voice input needs internet.', 'వాయిస్‌కు ఇంటర్నెట్ కావాలి.', 'आवाज़ के लिए इंटरनेट चाहिए।'],
+    lang_unsupported: ['This browser cannot listen in that language. Try Chrome or Edge, or type.', 'ఈ బ్రౌజర్ ఆ భాష వినలేదు. Chrome లేదా Edge వాడండి, లేదా టైప్ చేయండి.', 'यह ब्राउज़र उस भाषा में नहीं सुन सकता। Chrome या Edge आज़माइए, या टाइप करें।'],
+    voice_err: ['Voice input error: ', 'వాయిస్ లోపం: ', 'आवाज़ में गड़बड़: '],
+    no_voice: ['This browser has no {0} voice. Open in Microsoft Edge or on an Android phone to hear it — the text is on screen.', 'ఈ బ్రౌజర్‌లో {0} గొంతు లేదు. వినడానికి Microsoft Edge లేదా Android ఫోన్ వాడండి — టెక్స్ట్ స్క్రీన్‌పై ఉంది.', 'इस ब्राउज़र में {0} आवाज़ नहीं है। सुनने के लिए Microsoft Edge या Android फ़ोन इस्तेमाल करें — टेक्स्ट स्क्रीन पर है।'],
+    error: ['Something went wrong', 'ఏదో తప్పు జరిగింది', 'कुछ गड़बड़ हो गई'],
+    reload: ['Reload', 'మళ్ళీ లోడ్ చేయి', 'फिर से लोड करें'],
+  };
+
+  // ---------- spoken read-back of what was understood ----------
+  const RB = {
+    en: {
+      start: "Here's what I understood.",
+      full: 'full day', half: 'half day', absent: 'absent', days: (n) => `${n} days`,
+      adv: (a) => `advance ${a} rupees`, pay: (a) => `paid ${a} rupees`,
+      end: 'If this is right, press confirm.', none: 'I did not recognise any worker. Please try again.',
+    },
+    te: {
+      start: 'నేను అర్థం చేసుకున్నది.',
+      full: 'పూర్తి రోజు', half: 'సగం రోజు', absent: 'రాలేదు', days: (n) => `${n} రోజులు`,
+      adv: (a) => `అడ్వాన్స్ ${a} రూపాయలు`, pay: (a) => `చెల్లింపు ${a} రూపాయలు`,
+      end: 'సరైతే నిర్ధారించండి.', none: 'ఏ కూలీ పేరూ గుర్తించలేదు. దయచేసి మళ్ళీ చెప్పండి.',
+    },
+    hi: {
+      start: 'मैंने यह समझा।',
+      full: 'पूरा दिन', half: 'आधा दिन', absent: 'नहीं आया', days: (n) => `${n} दिन`,
+      adv: (a) => `एडवांस ${a} रुपये`, pay: (a) => `भुगतान ${a} रुपये`,
+      end: 'सही है तो पक्का कीजिए।', none: 'कोई मज़दूर पहचाना नहीं गया। फिर से बोलिए।',
+    },
+  };
+
+  function uiLang(lang) { return UI_LANGS.includes(lang) ? lang : 'en'; }
+
+  function t(lang, key, ...args) {
+    const row = S[key];
+    if (!row) return key;
+    const i = { en: 0, te: 1, hi: 2 }[uiLang(lang)];
+    let s = row[i] || row[0];
+    args.forEach((a, k) => { s = s.split('{' + k + '}').join(a); });
+    return s;
+  }
+
+  /** items: [{name, work, advance, payment}] → array of sentences */
+  function readBack(lang, items) {
+    const r = RB[uiLang(lang)];
+    if (!items.length) return [r.none];
+    const lines = [r.start];
+    for (const it of items) {
+      const parts = [];
+      if (it.work === 0) parts.push(r.absent);
+      else if (it.work === 0.5) parts.push(r.half);
+      else if (it.work === 1) parts.push(r.full);
+      else if (it.work > 1) parts.push(r.days(it.work));
+      if (it.advance) parts.push(r.adv(it.advance));
+      if (it.payment) parts.push(r.pay(it.payment));
+      if (parts.length) lines.push(`${it.name}: ${parts.join(', ')}.`);
+    }
+    lines.push(r.end);
+    return lines;
+  }
+
+  return { t, readBack, uiLang, UI_LANGS, keys: Object.keys(S) };
+});

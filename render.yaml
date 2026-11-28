@@ -1,0 +1,10 @@
+# One-click deploy on Render (free plan): New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: bolo-hisaab
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DEMO_SEED
+        value: "true"

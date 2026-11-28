@@ -37,6 +37,10 @@ Open **http://localhost:3000**. The app starts with 5 demo workers and 3 days of
 3. Press **🔊 Play** to hear a worker's receipt in *their* language, or **Open worker view**. This is the page the worker opens on their phone from WhatsApp. Tap ✅ or ❌ (and say what's wrong).
 4. **Workers** shows each worker's running balance; **Record payment** settles it and sends a new receipt. **Days** shows every spoken day word for word, with each worker's answer.
 
+## Speaks your language
+
+Pick **Telugu, Hindi or English** in the 🗣️ chip (or Settings) and the whole app switches at once: every screen, the voice input, and the spoken **read-back** ("here's what I understood…") before you confirm. Workers always get receipts in **their own** language (7 languages).
+
 ## What's inside
 
 | Part | How it works | Needs a key? |
@@ -44,6 +48,7 @@ Open **http://localhost:3000**. The app starts with 5 demo workers and 3 days of
 | Voice input, 12 Indian languages | Browser Web Speech API (te-IN, hi-IN, ta-IN, kn-IN, mr-IN, bn-IN, gu-IN, ml-IN, pa-IN, or-IN, ur-IN, en-IN) | No |
 | Understanding the speech | Built-in parser (`public/js/parser.js`): transliterates any Indic script to Latin with one table (all Indic Unicode blocks share a layout), normalises spelling so `Ramesh` = `రమేష్` = `रमेश`, fuzzy-matches worker names (with case suffixes like `-కి`, `-को`), and understands half/full/absent/advance/paid/"everyone came"/"3 days" plus number words (`पाँच सौ`, `రెండు వేలు`) | No |
 | Voice receipts in 7 languages | Pre-written templates (`public/js/i18n.js`): Telugu, Hindi, Tamil, Kannada, Marathi, Bengali, English, read aloud by the browser voice | No |
+| Screens in the employer's language | `public/js/ui-text.js`: every label in Telugu, Hindi, English, plus the spoken read-back | No |
 | Ledger | Node.js server, JSON file store with atomic writes, running balance = earned − advances − payments | No |
 | *Optional:* AI parser | Any OpenAI-compatible API via `LLM_API_KEY`, for free-form speech the rules miss. Falls back to the built-in parser on any error | Optional |
 | *Optional:* natural voices | Sarvam AI Bulbul TTS via `SARVAM_API_KEY`. Falls back to the browser voice | Optional |
@@ -66,6 +71,7 @@ server/ai.js       optional LLM parser + Sarvam TTS (off without keys)
 server/seed.js     demo workers and history
 public/js/parser.js  multilingual spoken-day parser (browser + Node)
 public/js/i18n.js    worker receipt templates in 7 languages
+public/js/ui-text.js employer screens in Telugu / Hindi / English + read-back
 public/js/voice.js   speech recognition + speech synthesis wrappers
 public/js/app.js     employer screens + worker receipt page
 test/              parser and API tests (node --test)
