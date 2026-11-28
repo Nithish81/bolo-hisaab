@@ -43,6 +43,13 @@ Open **http://localhost:3000**. The app starts with 5 demo workers and 3 days of
 
 Pick **Telugu, Hindi or English** in the 🗣️ chip (or Settings) and the whole app switches at once: every screen, the voice input, and the spoken **read-back** ("here's what I understood…") before you confirm. Workers always get receipts in **their own** language (7 languages).
 
+## మాట / बात / Talk: when you don't share a language
+
+At a house build the owner's family often speaks only Telugu while the migrant workers speak only Hindi. The **Talk** tab gives each person their own big mic: you speak Telugu, the phone says it in Hindi; the worker answers in Hindi, the phone says it in Telugu.
+
+- **Quick phrases (always works, no key):** about 45 site and farm phrases in Telugu, Hindi and English ("When will this work be done?", "Did you eat?", "Where did he go?", "Is the cement over?", "Be careful"…). Say one in your own words; the app matches it to the closest phrase, or tap it.
+- **Any sentence:** uses the browser's free on-device translator (Chrome / Edge on desktop), or an AI model if `LLM_API_KEY` is set. Otherwise it suggests the closest phrases.
+
 ## What's inside
 
 | Part | How it works | Needs a key? |
@@ -73,6 +80,7 @@ server/ai.js       optional LLM parser + Sarvam TTS (off without keys)
 server/seed.js     demo workers and history
 public/js/parser.js  multilingual spoken-day parser (browser + Node)
 public/js/i18n.js    worker receipt templates in 7 languages
+public/js/phrases.js site phrasebook (te/hi/en) + spoken-phrase matcher
 public/js/ui-text.js employer screens in Telugu / Hindi / English + read-back
 public/js/voice.js   speech recognition + speech synthesis wrappers
 public/js/app.js     employer screens + worker receipt page

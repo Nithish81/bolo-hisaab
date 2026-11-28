@@ -115,6 +115,7 @@
     else if (currentRoute === 'workers') renderWorkers();
     else if (currentRoute === 'days') renderDays();
     else if (currentRoute === 'settings') renderSettings();
+    else if (currentRoute === 'talk') renderTalk();
     else router();
   }
 
@@ -182,7 +183,8 @@
       if (page === 'r') return renderReceipt(arg);
       await refresh();
       applyChrome();
-      currentRoute = page === 'worker' ? 'worker:' + arg : (['workers', 'days', 'settings'].includes(page) ? page : 'today');
+      currentRoute = page === 'worker' ? 'worker:' + arg : (['workers', 'days', 'settings', 'talk'].includes(page) ? page : 'today');
+      if (page === 'talk') { setTab('talk'); return renderTalk(); }
       if (page === 'workers') { setTab('workers'); return renderWorkers(); }
       if (page === 'worker') { setTab('workers'); return renderWorker(arg); }
       if (page === 'days') { setTab('days'); return renderDays(); }
@@ -614,6 +616,189 @@
         const w = (rec && workerById(rec.workerId)) || {};
         const text = receiptText(v).slice(0, -1).join('\n') + '\n\n👉 ' + receiptUrl(b.dataset.wa);
         window.open(whatsappLink(w.phone, text), '_blank', 'noopener');
+      };
+    });
+  }
+
+  // ======================================================================
+  // TALK — మాట / बात: two people, two languages, one phone
+  // ======================================================================
+  const PB = window.BoloPhrases;
+  const TALK_LANGS = { te: 'తెలుగు', hi: 'हिन्दी', en: 'English' };
+  const SPEAK_IN = { te: 'తెలుగులో మాట్లాడండి', hi: 'हिंदी में बोलिए', en: 'Speak in English' };
+  const talk = { me: null, them: null, chat: [], cat: 'site', busy: false };
+  const translators = {};   // "te>hi" → Chrome on-device Translator
+
+  function talkDefaults() {
+    if (!talk.me) talk.me = TALK_LANGS[lang()] ? lang() : 'te';
+    if (!talk.them) talk.them = talk.me === 'hi' ? 'te' : 'hi';
+  }
+
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+  const hasDeviceTranslator = () => typeof self !== 'undefined' && 'Translator' in self;
+
+  // Must start from a tap (browser rule for the first model download)
+  function warmTranslator(from, to) {
+    if (!hasDeviceTranslator() || from === to) return;
+    const key = from + '>' + to;
+    if (translators[key]) return;
+    translators[key] = (async () => {
+      try {
+        const avail = await self.Translator.availability({ sourceLanguage: from, targetLanguage: to });
+        if (avail === 'unavailable') return null;
+        if (avail !== 'available') toast(T('preparing'));
+        return await self.Translator.create({ sourceLanguage: from, targetLanguage: to });
+      } catch (e) { return null; }
+    })();
+  }
+
+  async function translateText(text, from, to) {
+    const best = PB.match(text, from);
+    if (best[0] && best[0].score >= 0.62) return { text: best[0].phrase[to], via: 'phrase', phrase: best[0].phrase };
+    const key = from + '>' + to;
+    if (translators[key]) {
+      // never wait forever: the first model download can take a while
+      const tr = await withTimeout(translators[key], 6000);
+      if (tr) { const out = await withTimeout(tr.translate(text).catch(() => null), 6000); if (out) return { text: out, via: 'device' }; }
+    }
+    if (state.ai.llm.enabled) {
+      try { const r = await api('POST', '/api/ai/translate', { text, from, to }); if (r.text) return r; } catch (e) { /* fall through */ }
+    }
+    const sugg = best.filter((b) => b.score >= 0.35).slice(0, 3).map((b) => b.phrase);
+    return { text: '', via: sugg.length ? 'suggest' : 'none', suggestions: sugg };
+  }
+
+  async function sayTo(text, l) {
+    const res = await speak(text, l, { useServer: state.ai.tts.enabled });
+    voiceFail(res);
+  }
+
+  async function addTurn(side, text, fromPhrase) {
+    const from = side === 'me' ? talk.me : talk.them;
+    const to = side === 'me' ? talk.them : talk.me;
+    const turn = { side, from, to, text, out: '', via: '', pending: true, suggestions: [] };
+    talk.chat.push(turn);
+    renderChat();
+    const r = fromPhrase ? { text: fromPhrase[to], via: 'phrase' } : await translateText(text, from, to);
+    Object.assign(turn, { out: r.text, via: r.via, suggestions: r.suggestions || [], pending: false });
+    renderChat();
+    if (turn.out) sayTo(turn.out, to);
+  }
+
+  function viaTag(v) {
+    return v === 'phrase' ? '📖 ' + T('via_phrase') : v === 'device' ? '⚡ ' + T('via_device') : v === 'ai' ? '✨ ' + T('via_ai') : '';
+  }
+
+  function renderChat() {
+    const $c = document.getElementById('chat');
+    if (!$c) return;
+    if (!talk.chat.length) { $c.innerHTML = `<div class="chat-empty">${esc(T('talk_empty'))}</div>`; return; }
+    $c.innerHTML = talk.chat.map((m, i) => `
+      <div class="msg ${m.side} stagger" style="--i:0">
+        <div class="msg-who">${esc(m.side === 'me' ? T('me') : T('them'))} · ${esc(TALK_LANGS[m.from])} → ${esc(TALK_LANGS[m.to])}</div>
+        <div class="msg-orig" lang="${m.from}">${esc(m.text)}</div>
+        ${m.pending ? `<div class="msg-out muted">${esc(T('translating'))}</div>` : ''}
+        ${m.out ? `<div class="msg-out" lang="${m.to}">${esc(m.out)} <button class="icon-btn say" data-say="${i}" title="🔊">🔊</button></div><div class="tiny muted">${esc(viaTag(m.via))}</div>` : ''}
+        ${m.via === 'suggest' ? `<div class="tiny">${esc(T('did_you_mean'))}</div><div class="chips">${m.suggestions.map((p) => `<button class="chip pick" data-pick="${i}" data-pid="${p.id}">${esc(p[m.from])}</button>`).join('')}</div>` : ''}
+        ${m.via === 'none' ? `<div class="tiny warn-text">${esc(hasDeviceTranslator() || state.ai.llm.enabled ? T('no_translate') : T('no_engine'))}</div>` : ''}
+      </div>`).join('');
+    $c.scrollTop = $c.scrollHeight;
+    $c.querySelectorAll('[data-say]').forEach((b) => { b.onclick = () => { const m = talk.chat[Number(b.dataset.say)]; sayTo(m.out, m.to); }; });
+    $c.querySelectorAll('[data-pick]').forEach((b) => {
+      b.onclick = () => {
+        const m = talk.chat[Number(b.dataset.pick)];
+        const p = PB.PHRASES[Number(b.dataset.pid)];
+        Object.assign(m, { text: p[m.from], out: p[m.to], via: 'phrase', suggestions: [] });
+        renderChat(); sayTo(m.out, m.to);
+      };
+    });
+  }
+
+  function renderTalk() {
+    talkDefaults();
+    const micOk = Listener.supported();
+    const opt = (sel) => Object.entries(TALK_LANGS).map(([c, n]) => `<option value="${c}" ${c === sel ? 'selected' : ''}>${n}</option>`).join('');
+    const cats = Object.entries(PB.CATS);
+    const list = PB.PHRASES.filter((p) => p.cat === talk.cat);
+    $app.innerHTML = `
+      <section class="today-head">
+        <div><div class="hello">💬 ${esc(T('nav_talk'))}</div><h1>${esc(T('talk_title'))}</h1></div>
+      </section>
+      <p class="muted talk-sub">${esc(T('talk_sub'))}</p>
+
+      <section class="card talk-card">
+        <div class="talk-pair">
+          <label class="chip-input">🙋 ${esc(T('me'))} <select id="tMe">${opt(talk.me)}</select></label>
+          <button class="icon-pill swap" id="tSwap" title="${esc(T('swap'))}">⇄</button>
+          <label class="chip-input">👷 ${esc(T('them'))} <select id="tThem">${opt(talk.them)}</select></label>
+        </div>
+        <div class="talk-mics">
+          ${['me', 'them'].map((side) => {
+            const l = side === 'me' ? talk.me : talk.them;
+            return `<div class="talk-side ${side}">
+              <div class="mic-ring small"><span class="wave-ring"></span><span class="wave-ring"></span>
+                <button class="mic talk-mic ${micOk ? '' : 'disabled'}" data-side="${side}" aria-label="${esc(SPEAK_IN[l])}"><svg class="mic-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/></svg></button>
+              </div>
+              <div class="talk-label" lang="${l}">${esc(SPEAK_IN[l])}</div>
+              <div class="tiny muted">${esc(side === 'me' ? T('me') : T('them'))}</div>
+            </div>`;
+          }).join('')}
+        </div>
+        <div id="talkInterim" class="interim center"></div>
+        <div id="chat" class="chat"></div>
+        <form id="talkType" class="row gap talk-type">
+          <input name="msg" placeholder="${esc(T('type_msg'))}" autocomplete="off">
+          <button class="btn small primary" title="➤">➤</button>
+          <button type="button" class="btn small ghost" id="tClear">${esc(T('clear_chat'))}</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>${esc(T('phrasebook'))}</h2>
+        <p class="tiny muted">${esc(T('phrase_tip'))}</p>
+        <div class="chips cats">${cats.map(([k, c]) => `<button class="chip cat ${k === talk.cat ? 'on' : ''}" data-cat="${k}">${c.icon} ${esc(c[UI.uiLang(lang())] || c.en)}</button>`).join('')}</div>
+        <div class="phrase-grid">${list.map((p, i) => `
+          <button class="phrase stagger" style="--i:${i}" data-phrase="${p.id}">
+            <span class="ph-me" lang="${talk.me}">${esc(p[talk.me])}</span>
+            <span class="ph-them" lang="${talk.them}">${esc(p[talk.them])}</span>
+          </button>`).join('')}</div>
+      </section>`;
+
+    renderChat();
+    const $int = document.getElementById('talkInterim');
+    document.getElementById('tMe').onchange = (e) => { talk.me = e.target.value; if (talk.me === talk.them) talk.them = talk.me === 'hi' ? 'te' : 'hi'; renderTalk(); };
+    document.getElementById('tThem').onchange = (e) => { talk.them = e.target.value; if (talk.me === talk.them) talk.me = talk.them === 'hi' ? 'te' : 'hi'; renderTalk(); };
+    document.getElementById('tSwap').onclick = () => { [talk.me, talk.them] = [talk.them, talk.me]; renderTalk(); };
+    document.getElementById('tClear').onclick = () => { talk.chat = []; renderChat(); };
+    document.querySelectorAll('[data-cat]').forEach((b) => { b.onclick = () => { talk.cat = b.dataset.cat; renderTalk(); }; });
+    document.querySelectorAll('[data-phrase]').forEach((b) => {
+      b.onclick = () => { const p = PB.PHRASES[Number(b.dataset.phrase)]; addTurn('me', p[talk.me], p); };
+    });
+    document.getElementById('talkType').onsubmit = (ev) => {
+      ev.preventDefault();
+      const v = ev.target.msg.value.trim();
+      if (!v) return;
+      warmTranslator(talk.me, talk.them);
+      ev.target.msg.value = '';
+      addTurn('me', v);
+    };
+    document.querySelectorAll('.talk-mic').forEach((btn) => {
+      btn.onclick = () => {
+        if (!micOk) { toast(T('mic_hint_nomic'), 'warn'); return; }
+        const side = btn.dataset.side;
+        const from = side === 'me' ? talk.me : talk.them;
+        const to = side === 'me' ? talk.them : talk.me;
+        const ring = btn.parentElement;
+        if (listener.active) { listener.stop(); return; }
+        stopSpeaking();
+        warmTranslator(from, to);
+        const set = (on) => { if (btn.classList.contains('listening') !== on) chime(on); btn.classList.toggle('listening', on); ring.classList.toggle('listening', on); };
+        const ok = listener.start(speechCode(from), {
+          onText: (full, interim) => { $int.textContent = (full + ' ' + interim).trim(); },
+          onEnd: (full) => { set(false); $int.textContent = ''; if (full) addTurn(side, full.replace(/,\s*$/, '')); },
+          onError: (err) => { set(false); if (err !== 'aborted' && err !== 'no-speech') toast(T('voice_err') + err, 'warn'); },
+        });
+        if (ok) set(true);
       };
     });
   }

@@ -92,4 +92,25 @@ async function tts(text, lang) {
   return Buffer.from(b64, 'base64');
 }
 
-module.exports = { status, llmParse, tts, KeyNotSet };
+const LANG_NAMES = { te: 'Telugu', hi: 'Hindi', en: 'English', ta: 'Tamil', kn: 'Kannada', mr: 'Marathi', bn: 'Bengali' };
+
+async function translate(text, from, to) {
+  const c = cfg();
+  if (!c.llmKey) throw new KeyNotSet('LLM_API_KEY');
+  const res = await withTimeout(fetch(c.llmBase + '/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.llmKey },
+    body: JSON.stringify({
+      model: c.llmModel, temperature: 0,
+      messages: [
+        { role: 'system', content: `Translate what an employer or a worker at an Indian building site or farm said from ${LANG_NAMES[from] || from} to ${LANG_NAMES[to] || to}. Use simple, polite, spoken ${LANG_NAMES[to] || to} in its own script. Reply with the translation only.` },
+        { role: 'user', content: String(text).slice(0, 500) },
+      ],
+    }),
+  }), 15000);
+  if (!res.ok) throw new Error('LLM error ' + res.status);
+  const body = await res.json();
+  return { text: ((body.choices && body.choices[0] && body.choices[0].message && body.choices[0].message.content) || '').trim(), via: 'ai' };
+}
+
+module.exports = { status, llmParse, tts, translate, KeyNotSet };

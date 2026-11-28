@@ -125,3 +125,15 @@ test('Every screen label exists in Telugu, Hindi and English', () => {
   const rb = UI.readBack('hi', [{ name: 'रमेश', work: 1, advance: 500, payment: 0 }]);
   assert.ok(rb.join(' ').includes('एडवांस 500 रुपये'));
 });
+
+test('Talk: spoken Telugu/Hindi finds the right site phrase', () => {
+  const PB = require('../public/js/phrases.js');
+  const best = (s, l) => PB.match(s, l)[0];
+  assert.strictEqual(best('ఈ పని ఎప్పుడు పూర్తవుతుంది', 'te').phrase.en, 'When will you complete this portion of work?');
+  assert.strictEqual(best('మీరు అన్నం తిన్నారా', 'te').phrase.hi, 'आपने खाना खाया?');
+  assert.strictEqual(best('ఇంకో పనివాడు ఎక్కడ', 'te').phrase.en, 'Where is your other worker?');
+  assert.strictEqual(best('कितने दिन लगेंगे', 'hi').phrase.te, 'ఇంకా ఎంత సమయం పడుతుంది?');
+  assert.strictEqual(best('वो सामान लेने गया', 'hi').phrase.en, 'He went to get material.');
+  assert.ok(best('bring me the red bucket from the truck', 'en').score < 0.62, 'unknown sentence is not forced into a phrase');
+  for (const p of PB.PHRASES) assert.ok(p.en && p.te && p.hi, 'phrase complete: ' + p.en);
+});

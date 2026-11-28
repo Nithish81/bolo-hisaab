@@ -154,6 +154,13 @@ route('POST', '/api/ai/parse', async (req) => {
   return ai.llmParse(String(b.transcript || ''), store.data.workers.filter((w) => w.active !== false));
 });
 
+route('POST', '/api/ai/translate', async (req) => {
+  const b = await readBody(req);
+  const from = String(b.from || ''), to = String(b.to || '');
+  if (!b.text || !from || !to) throw bad('text, from and to are required');
+  return ai.translate(String(b.text), from, to);
+});
+
 route('POST', '/api/ai/tts', async (req, p, res) => {
   const b = await readBody(req);
   const audio = await ai.tts(String(b.text || ''), String(b.lang || 'en'));
