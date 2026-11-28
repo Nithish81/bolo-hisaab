@@ -386,3 +386,29 @@ body.lang-switch #app { animation: langfade .4s var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* =====================  v4 fixes: phone layout + tab indicator  ===================== */
+.person, .chip { flex: none; }
+.mic.small-mic { width: 64px; height: 64px; }
+.mic-ring.small { width: 86px; height: 86px; }
+.add-card .voice-add > div:last-child { min-width: 0; }
+
+/* tab bar with a sliding indicator */
+@media (min-width: 641px) { .tabs { position: relative; } }
+.tab-ind { position: absolute; left: 0; bottom: 2px; height: 3px; width: 40px; border-radius: 3px; background: var(--sun); transition: transform .35s var(--ease), width .35s var(--ease); pointer-events: none; }
+.tabs a.active { opacity: 1; }
+@keyframes tabpop { 0% { transform: translateY(0) scale(1); } 40% { transform: translateY(-4px) scale(1.18); } 100% { transform: translateY(-2px) scale(1.08); } }
+.tabs a.active i { animation: tabpop .4s var(--ease); }
+
+@media (max-width: 640px) {
+  .tabs { padding-top: 8px; }
+  .tab-ind { top: 0; bottom: auto; height: 3px; background: var(--green); border-radius: 0 0 3px 3px; }
+  .tabs a { position: relative; flex: 1; gap: 2px; border-radius: 14px; padding: 4px 0; }
+  .tabs a i { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 15px; transition: background .25s var(--ease), transform .25s var(--ease); }
+  .tabs a.active i { background: #e3efe8; }
+  .tabs a span { transition: color .2s, font-weight .2s; }
+  .tabs a.active span { color: var(--green); font-weight: 800; }
+  .add-card .voice-add { gap: 12px; padding: 12px; }
+  .add-card .voice-add .mic-ring.small { width: 72px; height: 72px; }
+  .add-card .voice-add .mic.small-mic { width: 56px; height: 56px; }
+}

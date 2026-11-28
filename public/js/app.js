@@ -133,7 +133,42 @@
 
   // ---------- router ----------
   function setTab(name) {
-    document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === name));
+    const tabs = document.getElementById('tabs');
+    let ind = tabs.querySelector('.tab-ind');
+    if (!ind) { ind = document.createElement('span'); ind.className = 'tab-ind'; tabs.appendChild(ind); }
+    let activeEl = null;
+    tabs.querySelectorAll('a').forEach((a) => { const on = a.dataset.tab === name; a.classList.toggle('active', on); if (on) activeEl = a; });
+    moveIndicator(activeEl);
+  }
+  function moveIndicator(a) {
+    const ind = document.querySelector('#tabs .tab-ind');
+    if (!a || !ind) return;
+    const w = Math.min(48, a.offsetWidth * 0.6);
+    ind.style.width = w + 'px';
+    ind.style.transform = `translateX(${a.offsetLeft + (a.offsetWidth - w) / 2}px)`;
+  }
+  window.addEventListener('resize', () => moveIndicator(document.querySelector('#tabs a.active')));
+
+  // ---------- soft start/stop sounds for the mic (Android already beeps by itself) ----------
+  const IS_ANDROID = /Android/i.test(navigator.userAgent);
+  let audioCtx = null;
+  function chime(up) {
+    if (IS_ANDROID) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const now = audioCtx.currentTime;
+      const notes = up ? [660, 990] : [880, 587];
+      notes.forEach((f, i) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        const t = now + i * 0.09;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.18, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        o.connect(g).connect(audioCtx.destination);
+        o.start(t); o.stop(t + 0.18);
+      });
+    } catch (e) { /* sound is optional */ }
   }
 
   async function router() {
@@ -261,7 +296,7 @@
     };
     document.getElementById('clearBtn').onclick = () => { clearToday(); };
 
-    const setListening = (on) => { $mic.classList.toggle('listening', on); $zone.classList.toggle('listening', on); };
+    const setListening = (on) => { if ($mic.classList.contains('listening') !== on) chime(on); $mic.classList.toggle('listening', on); $zone.classList.toggle('listening', on); };
 
     $mic.onclick = () => {
       if (!micOk) { toast(T('mic_hint_nomic'), 'warn'); return; }
@@ -636,7 +671,7 @@
       if (p.lang) form.lang.value = p.lang;
       if (p.wage) form.wage.value = p.wage;
     };
-    const setListening = (on) => { $mic.classList.toggle('listening', on); $ring.classList.toggle('listening', on); };
+    const setListening = (on) => { if ($mic.classList.contains('listening') !== on) chime(on); $mic.classList.toggle('listening', on); $ring.classList.toggle('listening', on); };
     $mic.onclick = () => {
       if (!Listener.supported()) { toast(T('mic_hint_nomic'), 'warn'); return; }
       if (listener.active) { listener.stop(); return; }
