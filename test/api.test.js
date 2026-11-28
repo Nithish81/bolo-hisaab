@@ -55,3 +55,17 @@ test('record a day → receipts → worker answers → balance', async () => {
   const settle = await call('POST', '/api/settle', { workerId: w.body.id, amount: 400 });
   assert.strictEqual(settle.body.receipts[0].balanceAfter, 0);
 });
+
+test('per-acre work is paid by area; receipts name the work in the worker\'s language', async () => {
+  const w = await call('POST', '/api/workers', { name: 'Venkat', lang: 'hi', wage: 1000, workId: 'k_guntuka' });
+  const day = await call('POST', '/api/days', { date: '2026-11-28', items: [{ workerId: w.body.id, workId: 'k_guntuka', acres: 2.5, work: 1 }] });
+  const v = await call('GET', '/api/receipts/' + day.body.receipts[0].id);
+  assert.strictEqual(v.body.entries[0].amount, 2500);
+  assert.strictEqual(v.body.entries[0].workNames.hi, 'गुंटुका चलाना (हैरो)');
+  const k = await call('POST', '/api/works', { names: { te: 'మిరప కోత' }, rate: 3000, unit: 'acre', catNames: { te: 'మిరప' } });
+  assert.strictEqual(k.status, 200);
+  const st = await call('GET', '/api/state');
+  assert.ok(st.body.categories.some((c) => c.names.te === 'మిరప'));
+  const bad = await call('POST', '/api/days', { date: '2026-11-28', items: [{ workerId: w.body.id, workId: 'nope', work: 1 }] });
+  assert.strictEqual(bad.status, 400);
+});

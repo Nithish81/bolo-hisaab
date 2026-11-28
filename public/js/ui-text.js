@@ -37,6 +37,32 @@
     translating: ['Translating…', 'అనువదిస్తోంది…', 'अनुवाद हो रहा है…'],
     talk_empty: ['Tap a mic to start talking.', 'మాట్లాడటానికి మైక్ నొక్కండి.', 'बात शुरू करने के लिए माइक दबाइए।'],
     preparing: ['Preparing free on-device translation (first time only)…', 'ఉచిత అనువాదం సిద్ధం అవుతోంది (మొదటిసారి మాత్రమే)…', 'मुफ़्त अनुवाद तैयार हो रहा है (सिर्फ़ पहली बार)…'],
+    work: ['Work', 'పని', 'काम'],
+    work_today: ['Work for everyone today', 'ఈ రోజు అందరికీ పని', 'आज सबका काम'],
+    keep_each: ['— keep each —', '— ఎవరిది వారికే —', '— जैसा है वैसा —'],
+    acres_unit: ['acres', 'ఎకరాలు', 'एकड़'],
+    per_acre: ['/acre', '/ఎకరం', '/एकड़'],
+    unit_day: ['per day', 'రోజుకు', 'प्रति दिन'],
+    unit_acre: ['per acre', 'ఎకరానికి', 'प्रति एकड़'],
+    usual_work: ['Usual work', 'సాధారణంగా చేసే పని', 'आम तौर पर काम'],
+    no_work: ['— not set —', '— ఏదీ లేదు —', '— कुछ नहीं —'],
+    tab_workers: ['👷 Workers', '👷 కూలీలు', '👷 मज़दूर'],
+    tab_rates: ['🌾 Work & rates', '🌾 పనులు & రేట్లు', '🌾 काम और रेट'],
+    rates_title: ['Work & rates', 'పనులు & రేట్లు', 'काम और रेट'],
+    rates_sub: ['Each crop has its own work and rate — per day or per acre. Wages are worked out from these.', 'ప్రతి పంటకు దాని పనులు, రేట్లు — రోజుకు లేదా ఎకరానికి. కూలి వీటితోనే లెక్కిస్తుంది.', 'हर फ़सल के अपने काम और रेट — प्रति दिन या प्रति एकड़। मज़दूरी इन्हीं से गिनी जाती है।'],
+    add_work: ['＋ Add work', '＋ పని చేర్చు', '＋ काम जोड़ें'],
+    crop: ['Crop', 'పంట', 'फ़सल'],
+    new_crop: ['＋ New crop…', '＋ కొత్త పంట…', '＋ नई फ़सल…'],
+    new_crop_name: ['New crop name', 'కొత్త పంట పేరు', 'नई फ़सल का नाम'],
+    work_name: ['Work name', 'పని పేరు', 'काम का नाम'],
+    rate: ['Rate ₹', 'రేటు ₹', 'रेट ₹'],
+    unit: ['Paid', 'చెల్లింపు', 'भुगतान'],
+    say_work: ['name of the work, rate, per day or per acre, crop', 'పని పేరు, రేటు, రోజుకా ఎకరానికా, పంట', 'काम का नाम, रेट, प्रति दिन या प्रति एकड़, फ़सल'],
+    work_added: ['{0} added ✓', '{0} చేర్చబడింది ✓', '{0} जुड़ गया ✓'],
+    rate_saved: ['Rate saved', 'రేటు సేవ్ అయింది', 'रेट सेव हो गया'],
+    acres_missing: ['How many acres?', 'ఎన్ని ఎకరాలు?', 'कितने एकड़?'],
+    n_people: ['{0} people', '{0} మంది', '{0} लोग'],
+    listen_field: ['Listen', 'వినండి', 'सुनें'],
     hello: ['Hello', 'నమస్కారం', 'नमस्ते'],
     title_today: ["Speak today's hisaab", 'ఈ రోజు హిసాబ్ చెప్పండి', 'आज का हिसाब बोलिए'],
     step_speak: ['Speak', 'చెప్పండి', 'बोलिए'],
@@ -189,19 +215,19 @@
     en: {
       start: "Here's what I understood.",
       full: 'full day', half: 'half day', absent: 'absent', days: (n) => `${n} days`,
-      adv: (a) => `advance ${a} rupees`, pay: (a) => `paid ${a} rupees`,
+      adv: (a) => `advance ${a} rupees`, pay: (a) => `paid ${a} rupees`, acres: (n) => `${n} acres`,
       end: 'If this is right, press confirm.', none: 'I did not recognise any worker. Please try again.',
     },
     te: {
       start: 'నేను అర్థం చేసుకున్నది.',
       full: 'పూర్తి రోజు', half: 'సగం రోజు', absent: 'రాలేదు', days: (n) => `${n} రోజులు`,
-      adv: (a) => `అడ్వాన్స్ ${a} రూపాయలు`, pay: (a) => `చెల్లింపు ${a} రూపాయలు`,
+      adv: (a) => `అడ్వాన్స్ ${a} రూపాయలు`, pay: (a) => `చెల్లింపు ${a} రూపాయలు`, acres: (n) => `${n} ఎకరాలు`,
       end: 'సరైతే నిర్ధారించండి.', none: 'ఏ కూలీ పేరూ గుర్తించలేదు. దయచేసి మళ్ళీ చెప్పండి.',
     },
     hi: {
       start: 'मैंने यह समझा।',
       full: 'पूरा दिन', half: 'आधा दिन', absent: 'नहीं आया', days: (n) => `${n} दिन`,
-      adv: (a) => `एडवांस ${a} रुपये`, pay: (a) => `भुगतान ${a} रुपये`,
+      adv: (a) => `एडवांस ${a} रुपये`, pay: (a) => `भुगतान ${a} रुपये`, acres: (n) => `${n} एकड़`,
       end: 'सही है तो पक्का कीजिए।', none: 'कोई मज़दूर पहचाना नहीं गया। फिर से बोलिए।',
     },
   };
@@ -224,7 +250,9 @@
     const lines = [r.start];
     for (const it of items) {
       const parts = [];
-      if (it.work === 0) parts.push(r.absent);
+      if (it.workName && it.work !== 0) parts.push(it.workName);
+      if (it.acres) { parts.push(r.acres(it.acres)); }
+      else if (it.work === 0) parts.push(r.absent);
       else if (it.work === 0.5) parts.push(r.half);
       else if (it.work === 1) parts.push(r.full);
       else if (it.work > 1) parts.push(r.days(it.work));

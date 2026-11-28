@@ -7,7 +7,30 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const EMPTY = () => ({ version: 1, settings: { employerName: '', employerLang: 'te' }, workers: [], entries: [], receipts: [], days: [] });
+const EMPTY = () => Object.assign({ version: 2, settings: { employerName: '', employerLang: 'te' }, workers: [], entries: [], receipts: [], days: [] }, defaultWorks());
+
+/*
+ * Crops (categories) and the work done under each, with a rate per day or per acre.
+ * Rates from a real family farm in Nagaram village, Hanumakonda district, Telangana (INR).
+ */
+function defaultWorks() {
+  const categories = [
+    { id: 'c_general', names: { te: 'సాధారణం', hi: 'सामान्य', en: 'General' } },
+    { id: 'c_maize', names: { te: 'మొక్కజొన్న', hi: 'मक्का', en: 'Maize' } },
+    { id: 'c_paddy', names: { te: 'వరి', hi: 'धान', en: 'Paddy' } },
+    { id: 'c_cotton', names: { te: 'పత్తి', hi: 'कपास', en: 'Cotton' } },
+  ];
+  const works = [
+    { id: 'k_guntuka', catId: 'c_general', names: { te: 'గుంటుక కొట్టుడు', hi: 'गुंटुका चलाना (हैरो)', en: 'Harrowing (guntuka)' }, aliases: ['గుంటక', 'guntuka', 'guntaka', 'harrow'], rate: 1000, unit: 'acre' },
+    { id: 'k_mandhu', catId: 'c_general', names: { te: 'మందు కొట్టుడు', hi: 'दवा छिड़काव', en: 'Spraying (mandhu)' }, aliases: ['మందు', 'mandhu', 'spray', 'दवा'], rate: 600, unit: 'acre' },
+    { id: 'k_nagali', catId: 'c_maize', names: { te: 'నాగలి దున్నుడు', hi: 'हल चलाना', en: 'Ploughing (nagali)' }, aliases: ['నాగలి', 'nagali', 'plough', 'plow', 'हल'], rate: 2000, unit: 'acre' },
+    { id: 'k_gorru', catId: 'c_paddy', names: { te: 'గొర్రు కొట్టుడు', hi: 'गोर्रू (बुआई मशीन) चलाना', en: 'Seed drilling (gorru)' }, aliases: ['గొర్రు', 'gorru'], rate: 2000, unit: 'acre' },
+    { id: 'k_naatu', catId: 'c_paddy', names: { te: 'నాటు వేసుడు', hi: 'धान रोपाई', en: 'Transplanting (naatu)' }, aliases: ['నాటు', 'naatu', 'natu', 'రోపాయి', 'रोपाई', 'transplant'], rate: 500, unit: 'day' },
+    { id: 'k_cotton_day', catId: 'c_cotton', names: { te: 'రోజు కూలి', hi: 'दिहाड़ी', en: 'Daily wage' }, aliases: ['పత్తి ఏరుడు', 'దిహాడీ'], rate: 500, unit: 'day' },
+    { id: 'k_kalupu', catId: 'c_cotton', names: { te: 'కలుపు తీయుడు (గడ్డి కలుపు)', hi: 'निराई (घास निकालना)', en: 'Weeding (kalupu)' }, aliases: ['కలుపు', 'గడ్డి కలుపు', 'కలుపు తీయుడు', 'kalupu', 'weeding', 'निराई'], rate: 300, unit: 'day' },
+  ];
+  return { categories, works };
+}
 
 class Store {
   constructor(file) {
@@ -21,6 +44,7 @@ class Store {
       this.data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       const base = EMPTY();
       for (const k of Object.keys(base)) if (this.data[k] === undefined) this.data[k] = base[k];
+      this.data.version = base.version;
       return true;
     } catch (e) {
       this.data = EMPTY();
@@ -43,6 +67,40 @@ class Store {
 
   reset() { this.data = EMPTY(); return this.save(); }
 
+  // ----- crops & work types -----
+  work(id) { return this.data.works.find((k) => k.id === id); }
+
+  addCategory(input) {
+    const names = cleanNames(input.names || { te: input.name, en: input.name });
+    if (!Object.keys(names).length) throw Object.assign(new Error('name is required'), { status: 400 });
+    const c = { id: Store.id('c'), names };
+    this.data.categories.push(c);
+    return c;
+  }
+
+  addWork(input) {
+    let catId = input.catId;
+    if (!catId && (input.catName || input.catNames)) catId = this.addCategory({ names: input.catNames || { te: input.catName, en: input.catName } }).id;
+    if (!this.data.categories.some((c) => c.id === catId)) catId = 'c_general';
+    const names = cleanNames(input.names || { te: input.name, en: input.name });
+    if (!Object.keys(names).length) throw Object.assign(new Error('name is required'), { status: 400 });
+    const k = { id: Store.id('k'), catId, names, aliases: cleanList(input.aliases), rate: Math.max(0, Number(input.rate) || 0), unit: input.unit === 'acre' ? 'acre' : 'day' };
+    this.data.works.push(k);
+    return k;
+  }
+
+  updateWork(id, input) {
+    const k = this.work(id);
+    if (!k) return null;
+    if (input.names) k.names = Object.assign({}, k.names, cleanNames(input.names));
+    if (input.aliases !== undefined) k.aliases = cleanList(input.aliases);
+    if (input.rate !== undefined) k.rate = Math.max(0, Number(input.rate) || 0);
+    if (input.unit !== undefined) k.unit = input.unit === 'acre' ? 'acre' : 'day';
+    if (input.catId && this.data.categories.some((c) => c.id === input.catId)) k.catId = input.catId;
+    if (input.archived !== undefined) k.archived = !!input.archived;
+    return k;
+  }
+
   static id(prefix) { return prefix + '_' + crypto.randomBytes(5).toString('hex'); }
   static token() { return crypto.randomBytes(6).toString('base64url'); }
 
@@ -56,6 +114,7 @@ class Store {
       aliases: cleanList(input.aliases),
       lang: input.lang || 'hi',
       wage: Math.max(0, Number(input.wage) || 0),
+      workId: input.workId || null,
       phone: String(input.phone || '').trim(),
       createdAt: new Date().toISOString(),
       active: true,
@@ -72,6 +131,7 @@ class Store {
     if (input.lang !== undefined) w.lang = input.lang;
     if (input.wage !== undefined) w.wage = Math.max(0, Number(input.wage) || 0);
     if (input.phone !== undefined) w.phone = String(input.phone).trim();
+    if (input.workId !== undefined) w.workId = input.workId || null;
     if (input.active !== undefined) w.active = !!input.active;
     return w;
   }
@@ -82,7 +142,7 @@ class Store {
     for (const e of this.data.entries) {
       if (e.workerId !== workerId || e.voided) continue;
       if (uptoCreatedAt && e.createdAt > uptoCreatedAt) continue;
-      if (e.type === 'work') { earned += e.amount; days += e.units; }
+      if (e.type === 'work') { earned += e.amount; days += e.acres ? (e.units || 1) : e.units; }
       else if (e.type === 'advance') advances += e.amount;
       else if (e.type === 'payment') paid += e.amount;
     }
@@ -101,10 +161,15 @@ class Store {
       const w = this.worker(it.workerId);
       if (!w) continue;
       const entries = [];
-      const wage = it.wage != null && it.wage !== '' ? Math.max(0, Number(it.wage) || 0) : w.wage;
-      if (it.work !== null && it.work !== undefined && it.work !== '') {
+      const k = it.workId ? this.work(it.workId) : null;
+      const wage = it.wage != null && it.wage !== '' ? Math.max(0, Number(it.wage) || 0) : (k ? k.rate : w.wage);
+      const acres = k && k.unit === 'acre' ? Math.max(0, Number(it.acres) || 0) : 0;
+      if (acres) {
+        // per-acre work: paid by area, counts as one day on site
+        entries.push(this._entry(w.id, date, 'work', 1, acres * wage, day.id, now, { workId: k.id, acres, rate: wage }));
+      } else if (it.work !== null && it.work !== undefined && it.work !== '') {
         const units = Math.max(0, Number(it.work) || 0);
-        entries.push(this._entry(w.id, date, 'work', units, units * wage, day.id, now));
+        entries.push(this._entry(w.id, date, 'work', units, units * wage, day.id, now, k ? { workId: k.id, rate: wage } : { rate: wage }));
       }
       const adv = Math.max(0, Number(it.advance) || 0);
       if (adv) entries.push(this._entry(w.id, date, 'advance', 0, adv, day.id, now));
@@ -119,8 +184,8 @@ class Store {
     return { day, receipts };
   }
 
-  _entry(workerId, date, type, units, amount, dayId, now) {
-    const e = { id: Store.id('e'), workerId, date, type, units, amount: Math.round(amount), dayId, createdAt: now };
+  _entry(workerId, date, type, units, amount, dayId, now, extra) {
+    const e = Object.assign({ id: Store.id('e'), workerId, date, type, units, amount: Math.round(amount), dayId, createdAt: now }, extra || {});
     this.data.entries.push(e);
     return e;
   }
@@ -151,7 +216,10 @@ class Store {
       id: r.id, date: r.date, status: r.status, comment: r.comment, respondedAt: r.respondedAt,
       balanceAfter: r.balanceAfter,
       worker: w ? { name: nativeName(w), lang: w.lang } : { name: '?', lang: 'en' },
-      entries: entries.map((e) => ({ type: e.type, units: e.units, amount: e.amount })),
+      entries: entries.map((e) => {
+        const k = e.workId ? this.work(e.workId) : null;
+        return { type: e.type, units: e.units, amount: e.amount, acres: e.acres || 0, workNames: k ? k.names : null };
+      }),
     };
   }
 
@@ -192,10 +260,16 @@ function nativeName(w) {
   return alias || w.name;
 }
 
+function cleanNames(n) {
+  const out = {};
+  for (const [l, v] of Object.entries(n || {})) { const t = String(v || '').trim(); if (t) out[l] = t.slice(0, 80); }
+  return out;
+}
+
 function cleanList(v) {
   if (Array.isArray(v)) return v.map((s) => String(s).trim()).filter(Boolean);
   if (typeof v === 'string') return v.split(',').map((s) => s.trim()).filter(Boolean);
   return [];
 }
 
-module.exports = { Store };
+module.exports = { Store, defaultWorks };

@@ -137,3 +137,34 @@ test('Talk: spoken Telugu/Hindi finds the right site phrase', () => {
   assert.ok(best('bring me the red bucket from the truck', 'en').score < 0.62, 'unknown sentence is not forced into a phrase');
   for (const p of PB.PHRASES) assert.ok(p.en && p.te && p.hi, 'phrase complete: ' + p.en);
 });
+
+test('Farm: crop for the day, work per person, acres', () => {
+  const { defaultWorks } = require('../server/store.js');
+  const { works, categories } = defaultWorks();
+  const FW = [
+    { id: 'r', name: 'Raju', aliases: ['రాజు'], workId: 'k_cotton_day' },
+    { id: 'l', name: 'Lakshmi', aliases: ['లక్ష్మి'], workId: 'k_kalupu' },
+    { id: 'm', name: 'Mallesh', aliases: ['మల్లేష్'], workId: 'k_guntuka' },
+  ];
+  const opts = { works, categories };
+  const g = (res, id) => res.items.find((i) => i.workerId === id);
+  const a = P.parse('ఈ రోజు పత్తిలో అందరూ వచ్చారు, లక్ష్మి కలుపు తీయుడు, మల్లేష్ 3 ఎకరాలు గుంటుక కొట్టుడు', FW, opts);
+  assert.strictEqual(g(a, 'r').workId, 'k_cotton_day');
+  assert.strictEqual(g(a, 'l').workId, 'k_kalupu');
+  assert.strictEqual(g(a, 'm').workId, 'k_guntuka');
+  assert.strictEqual(g(a, 'm').acres, 3);
+  assert.strictEqual(g(P.parse('మల్లేష్ రెండున్నర ఎకరాలు గొర్రు కొట్టుడు', FW, opts), 'm').acres, 2.5);
+  assert.strictEqual(g(P.parse('మల్లేష్ అర ఎకరం మందు కొట్టుడు', FW, opts), 'm').acres, 0.5);
+  assert.strictEqual(g(P.parse('మల్లేష్ ఎకరంన్నర నాగలి దున్నుడు', FW, opts), 'm').acres, 1.5);
+  assert.strictEqual(g(P.parse('రాజు గడ్డి కలుపు', FW, opts), 'r').workId, 'k_kalupu');
+  assert.strictEqual(g(P.parse('मल्लेश 3 एकड़ गुंटुका', FW, opts), 'm').acres, 3);
+  assert.ok(g(P.parse('మల్లేష్ వచ్చాడు', FW, opts), 'm').flags.includes('acres-missing'));
+});
+
+test('Farm: add a work type by voice', () => {
+  const { defaultWorks } = require('../server/store.js');
+  const { categories } = defaultWorks();
+  assert.deepStrictEqual(P.parseWorkSpeech('పత్తి ఏరుడు, రోజుకి 500, పత్తి', { categories }), { name: 'పత్తి ఏరుడు', rate: 500, unit: 'day', catId: 'c_cotton', newCat: '' });
+  const m = P.parseWorkSpeech('కొత్త పని: మిరప కోత, ఎకరానికి 3000, మిరప', { categories });
+  assert.strictEqual(m.name, 'మిరప కోత'); assert.strictEqual(m.unit, 'acre'); assert.strictEqual(m.rate, 3000); assert.strictEqual(m.newCat, 'మిరప');
+});

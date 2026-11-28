@@ -32,6 +32,8 @@
     hi: {
       hello: (n) => `नमस्ते ${n},`,
       dateLine: (d) => `${d} का हिसाब।`,
+      workLine: (w) => `काम: ${w}।`,
+      acres: (n, w, a) => `आपने ${n} एकड़ में ${w} किया, कुल ${a} रुपये।`,
       full: (a) => `आज आपने पूरा दिन काम किया, मज़दूरी ${a} रुपये।`,
       half: (a) => `आज आपने आधा दिन काम किया, मज़दूरी ${a} रुपये।`,
       days: (n, a) => `आपने ${n} दिन काम किया, मज़दूरी ${a} रुपये।`,
@@ -50,6 +52,8 @@
     te: {
       hello: (n) => `నమస్కారం ${n},`,
       dateLine: (d) => `${d} లెక్క.`,
+      workLine: (w) => `పని: ${w}.`,
+      acres: (n, w, a) => `మీరు ${n} ఎకరాల్లో ${w} చేశారు, మొత్తం ${a} రూపాయలు.`,
       full: (a) => `ఈ రోజు మీరు పూర్తి రోజు పని చేశారు, కూలి ${a} రూపాయలు.`,
       half: (a) => `ఈ రోజు మీరు సగం రోజు పని చేశారు, కూలి ${a} రూపాయలు.`,
       days: (n, a) => `మీరు ${n} రోజులు పని చేశారు, కూలి ${a} రూపాయలు.`,
@@ -68,6 +72,8 @@
     ta: {
       hello: (n) => `வணக்கம் ${n},`,
       dateLine: (d) => `${d} கணக்கு.`,
+      workLine: (w) => `வேலை: ${w}.`,
+      acres: (n, w, a) => `நீங்கள் ${n} ஏக்கரில் ${w} செய்தீர்கள், மொத்தம் ${a} ரூபாய்.`,
       full: (a) => `இன்று நீங்கள் முழு நாள் வேலை செய்தீர்கள், கூலி ${a} ரூபாய்.`,
       half: (a) => `இன்று நீங்கள் அரை நாள் வேலை செய்தீர்கள், கூலி ${a} ரூபாய்.`,
       days: (n, a) => `நீங்கள் ${n} நாள் வேலை செய்தீர்கள், கூலி ${a} ரூபாய்.`,
@@ -86,6 +92,8 @@
     kn: {
       hello: (n) => `ನಮಸ್ಕಾರ ${n},`,
       dateLine: (d) => `${d} ಲೆಕ್ಕ.`,
+      workLine: (w) => `ಕೆಲಸ: ${w}.`,
+      acres: (n, w, a) => `ನೀವು ${n} ಎಕರೆಯಲ್ಲಿ ${w} ಮಾಡಿದ್ದೀರಿ, ಒಟ್ಟು ${a} ರೂಪಾಯಿ.`,
       full: (a) => `ಇಂದು ನೀವು ಪೂರ್ಣ ದಿನ ಕೆಲಸ ಮಾಡಿದ್ದೀರಿ, ಕೂಲಿ ${a} ರೂಪಾಯಿ.`,
       half: (a) => `ಇಂದು ನೀವು ಅರ್ಧ ದಿನ ಕೆಲಸ ಮಾಡಿದ್ದೀರಿ, ಕೂಲಿ ${a} ರೂಪಾಯಿ.`,
       days: (n, a) => `ನೀವು ${n} ದಿನ ಕೆಲಸ ಮಾಡಿದ್ದೀರಿ, ಕೂಲಿ ${a} ರೂಪಾಯಿ.`,
@@ -104,6 +112,8 @@
     mr: {
       hello: (n) => `नमस्कार ${n},`,
       dateLine: (d) => `${d} चा हिशोब.`,
+      workLine: (w) => `काम: ${w}.`,
+      acres: (n, w, a) => `तुम्ही ${n} एकरात ${w} केले, एकूण ${a} रुपये.`,
       full: (a) => `आज तुम्ही पूर्ण दिवस काम केले, मजुरी ${a} रुपये.`,
       half: (a) => `आज तुम्ही अर्धा दिवस काम केले, मजुरी ${a} रुपये.`,
       days: (n, a) => `तुम्ही ${n} दिवस काम केले, मजुरी ${a} रुपये.`,
@@ -122,6 +132,8 @@
     bn: {
       hello: (n) => `নমস্কার ${n},`,
       dateLine: (d) => `${d} এর হিসাব।`,
+      workLine: (w) => `কাজ: ${w}।`,
+      acres: (n, w, a) => `আপনি ${n} একর জমিতে ${w} করেছেন, মোট ${a} টাকা।`,
       full: (a) => `আজ আপনি পুরো দিন কাজ করেছেন, মজুরি ${a} টাকা।`,
       half: (a) => `আজ আপনি অর্ধেক দিন কাজ করেছেন, মজুরি ${a} টাকা।`,
       days: (n, a) => `আপনি ${n} দিন কাজ করেছেন, মজুরি ${a} টাকা।`,
@@ -140,6 +152,8 @@
     en: {
       hello: (n) => `Hello ${n},`,
       dateLine: (d) => `Account for ${d}.`,
+      workLine: (w) => `Work: ${w}.`,
+      acres: (n, w, a) => `You did ${w} on ${n} acres, total ${a} rupees.`,
       full: (a) => `Today you worked a full day, wage ${a} rupees.`,
       half: (a) => `Today you worked half a day, wage ${a} rupees.`,
       days: (n, a) => `You worked ${n} days, wage ${a} rupees.`,
@@ -176,6 +190,9 @@
     const lines = [t.hello(name)];
     if (date) lines.push(t.dateLine(fmtDate(date, lang)));
     for (const e of entries) {
+      const wName = workName(e.workNames, lang);
+      if (e.type === 'work' && e.acres) { lines.push(t.acres(e.acres, wName, fmtAmt(e.amount))); continue; }
+      if (e.type === 'work' && wName && e.units !== 0) lines.push(t.workLine(wName));
       if (e.type === 'work') {
         if (e.units === 0) lines.push(t.absent());
         else if (e.units === 0.5) lines.push(t.half(fmtAmt(e.amount)));
@@ -193,5 +210,11 @@
 
   function ui(lang) { return T[lang] || T.en; }
 
-  return { LANGS, SPEECH_ONLY, receiptLines, ui, fmtAmt, fmtDate };
+  // Work name in the reader's language; work types typed by the employer fall back to what was typed
+  function workName(names, lang) {
+    if (!names) return '';
+    return names[lang] || names.en || names.te || Object.values(names)[0] || '';
+  }
+
+  return { LANGS, SPEECH_ONLY, receiptLines, ui, fmtAmt, fmtDate, workName };
 });

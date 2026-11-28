@@ -89,6 +89,24 @@
     return (worker.aliases || []).find((a) => re.test(a)) || worker.name;
   }
 
+  // ---------- crops & work types ----------
+  const workById = (id) => (state && state.works.find((k) => k.id === id)) || null;
+  const workNameUI = (k) => (k ? I18N.workName(k.names, UI.uiLang(lang())) : '');
+  const catNameUI = (c) => (c ? I18N.workName(c.names, UI.uiLang(lang())) : '');
+  const itemEarned = (it) => {
+    const k = workById(it.workId);
+    if (k && k.unit === 'acre') return (Number(it.acres) || 0) * it.wage;
+    return (Number(it.work) || 0) * it.wage;
+  };
+  function workOptions(selected, withNone) {
+    const groups = state.categories.map((c) => {
+      const ks = state.works.filter((k) => k.catId === c.id);
+      if (!ks.length) return '';
+      return `<optgroup label="${esc(catNameUI(c))}">${ks.map((k) => `<option value="${k.id}" ${k.id === selected ? 'selected' : ''}>${esc(workNameUI(k))} · ₹${k.rate}${k.unit === 'acre' ? T('per_acre') : T('per_day')}</option>`).join('')}</optgroup>`;
+    }).join('');
+    return (withNone ? `<option value="">${esc(withNone)}</option>` : '') + groups;
+  }
+
   const initials = (n) => String(n || '?').trim().split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
   const avatar = (name) => {
     let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 360;
@@ -131,6 +149,55 @@
     b.appendChild(s);
     setTimeout(() => s.remove(), 550);
   });
+
+  // ---------- 🔊 on every input: reads the label and the value aloud ----------
+  const SCRIPT_LANG = [[/[\u0C00-\u0C7F]/, 'te'], [/[\u0900-\u097F]/, 'hi'], [/[\u0B80-\u0BFF]/, 'ta'], [/[\u0C80-\u0CFF]/, 'kn'], [/[\u0980-\u09FF]/, 'bn']];
+  const detectLang = (t, fallback) => { for (const [re, l] of SCRIPT_LANG) if (re.test(t)) return l; return fallback; };
+
+  function fieldLabel(el) {
+    const lab = el.closest('label');
+    if (lab) {
+      const txt = Array.from(lab.childNodes).filter((n) => n.nodeType === 3 || (n.nodeType === 1 && !n.matches('input,select,textarea,button,.spk-wrap'))).map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
+      if (txt) return txt.replace(/[₹:]+\s*$/, '').trim();
+    }
+    return el.getAttribute('aria-label') || el.getAttribute('title') || '';
+  }
+
+  async function speakField(el) {
+    const ul = UI.uiLang(lang());
+    const label = fieldLabel(el);
+    let value = el.tagName === 'SELECT' ? (el.selectedOptions[0] ? el.selectedOptions[0].text : '') : el.value;
+    value = String(value || '').replace(/^[—–-]+\s*|\s*[—–-]+$/g, '').trim();
+    stopSpeaking();
+    const vLang = detectLang(value, ul);
+    if (label && (!value || detectLang(label, ul) === vLang)) {
+      const r = await speak(value ? `${label}: ${value}` : label, vLang, { useServer: state && state.ai.tts.enabled });
+      return voiceFail(r);
+    }
+    if (label) await speak(label, detectLang(label, ul), { useServer: state && state.ai.tts.enabled });
+    if (value) voiceFail(await speak(value, vLang, { useServer: state && state.ai.tts.enabled }));
+  }
+
+  function addSpeakers(root) {
+    root.querySelectorAll('input, select, textarea').forEach((el) => {
+      if (el.dataset.spk || el.type === 'hidden' || el.type === 'date' || el.classList.contains('no-speak')) return;
+      el.dataset.spk = '1';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'spk';
+      b.title = T('listen_field');
+      b.setAttribute('aria-label', T('listen_field'));
+      b.textContent = '🔊';
+      b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); b.classList.add('speaking'); speakField(el).finally(() => b.classList.remove('speaking')); };
+      if (el.tagName === 'TEXTAREA') { el.parentElement.classList.add('has-spk'); b.classList.add('spk-corner'); el.after(b); return; }
+      const wrap = document.createElement('span');
+      wrap.className = 'spk-wrap' + (el.classList.contains('inline-num') ? ' inline' : '');
+      el.parentNode.insertBefore(wrap, el);
+      wrap.appendChild(el);
+      wrap.appendChild(b);
+    });
+  }
+  new MutationObserver(() => addSpeakers($app)).observe($app, { childList: true, subtree: true });
 
   // ---------- router ----------
   function setTab(name) {
@@ -352,7 +419,7 @@
       try { result = await api('POST', '/api/ai/parse', { transcript: text }); }
       catch (e) { toast('AI parser failed (' + e.message + '). Using built-in parser.', 'warn'); }
     }
-    const local = parse(text, active);
+    const local = parse(text, active, { works: state.works, categories: state.categories });
     if (!result) result = local;
     lastSaved = null;
     draft = {
@@ -360,7 +427,8 @@
       newNames: local.newNames || [],
       items: result.items.map((it) => {
         const w = workerById(it.workerId);
-        return { workerId: it.workerId, name: w ? w.name : it.name, lang: w ? w.lang : '', wage: w ? w.wage : 0, work: it.work, advance: it.advance || 0, payment: it.payment || 0, flags: it.flags || [] };
+        const k = workById(it.workId);
+        return { workerId: it.workerId, name: w ? w.name : it.name, lang: w ? w.lang : '', wage: k ? k.rate : (w ? w.wage : 0), workId: k ? k.id : null, acres: it.acres || 0, work: it.work, advance: it.advance || 0, payment: it.payment || 0, flags: it.flags || [] };
       }),
     };
     animateEntries = true;
@@ -373,7 +441,10 @@
   // ---------- spoken read-back in the employer's language ----------
   function readBackLines() {
     const l = UI.uiLang(lang());
-    return UI.readBack(l, draft.items.map((it) => ({ name: nameIn(workerById(it.workerId), l) || it.name, work: it.work, advance: it.advance, payment: it.payment })));
+    return UI.readBack(l, draft.items.map((it) => {
+      const k = workById(it.workId);
+      return { name: nameIn(workerById(it.workerId), l) || it.name, work: it.work, advance: it.advance, payment: it.payment, workName: k ? I18N.workName(k.names, l) : '', acres: k && k.unit === 'acre' ? it.acres : 0 };
+    }));
   }
 
   async function readBack(auto) {
@@ -398,6 +469,18 @@
   }
 
   function workSeg(it, i) {
+    const k = workById(it.workId);
+    if (k && k.unit === 'acre') {
+      return `<div class="seg acre-seg" role="group">
+        <span class="seg-days on">
+          <button type="button" data-i="${i}" data-acres="-0.5" aria-label="-">−</button>
+          <b>${it.acres || 0}</b> ${esc(T('acres_unit'))}
+          <button type="button" data-i="${i}" data-acres="0.5" aria-label="+">＋</button>
+        </span>
+        <input class="inline-num acre-in no-speak" type="number" min="0" step="0.5" data-i="${i}" data-f="acres" value="${it.acres || ''}" aria-label="${esc(T('acres_unit'))}">
+        <button type="button" class="${it.work === 0 ? 'on' : ''}" data-i="${i}" data-work="0">${esc(T('absent'))}</button>
+      </div>`;
+    }
     const opts = [[1, T('full')], [0.5, T('half')], [0, T('absent')]];
     const isDays = it.work !== null && it.work > 1;
     return `<div class="seg" role="group">
@@ -414,7 +497,7 @@
     const $r = document.getElementById('review');
     if (!$r || !draft) return;
     const notListed = state.workers.filter((w) => w.active !== false && !draft.items.some((i) => i.workerId === w.id));
-    const total = draft.items.reduce((s, it) => s + (Number(it.work) || 0) * it.wage, 0);
+    const total = draft.items.reduce((s, it) => s + itemEarned(it), 0);
     const adv = draft.items.reduce((s, it) => s + (Number(it.advance) || 0), 0);
     const paid = draft.items.reduce((s, it) => s + (Number(it.payment) || 0), 0);
     const anim = animateEntries; animateEntries = false;
@@ -425,6 +508,7 @@
           <button class="icon-pill hear" id="hearBack">${esc(T('hear_back'))}<span class="bars"><i></i><i></i><i></i></span></button>
         </div>
         <div class="heard-line">“${esc(readBackLines().slice(1, -1).join(' ') || readBackLines()[0])}”</div>
+        ${state.works.length && draft.items.length ? `<label class="chip-input day-work">🌾 ${esc(T('work_today'))} <select id="dayWork">${workOptions('', T('keep_each'))}</select></label>` : ''}
 
         ${draft.newNames.map((n, k) => `
           <div class="newname" data-k="${k}">
@@ -446,11 +530,13 @@
             return `<div class="entry ${unclear || warns.length ? 'flag' : ''} ${anim ? 'stagger' : ''}" style="--i:${i}">
               <div class="entry-head">
                 ${avatar(it.name)}
-                <div class="grow"><strong>${esc(it.name)}</strong><div class="tiny muted">₹<input class="inline-num" type="number" min="0" step="10" data-i="${i}" data-f="wage" value="${it.wage}">${esc(T('per_day'))}</div></div>
-                <div class="earned">${rupees((Number(it.work) || 0) * it.wage)}</div>
+                <div class="grow"><strong>${esc(it.name)}</strong><div class="tiny muted">₹<input class="inline-num no-speak" type="number" min="0" step="10" data-i="${i}" data-f="wage" value="${it.wage}">${esc(workById(it.workId) && workById(it.workId).unit === 'acre' ? T('per_acre') : T('per_day'))}</div></div>
+                <div class="earned">${rupees(itemEarned(it))}</div>
                 <button class="icon-btn" data-remove="${i}" title="✕">✕</button>
               </div>
+              ${state.works.length ? `<select class="work-sel" data-i="${i}" data-wsel="1" aria-label="${esc(T('work'))}">${workOptions(it.workId, T('no_work'))}</select>` : ''}
               ${workSeg(it, i)}
+              ${it.flags.includes('acres-missing') && !it.acres ? `<div class="ask">📐 ${esc(T('acres_missing'))}</div>` : ''}
               <div class="money">
                 <label>${esc(T('advance'))} ₹<input type="number" min="0" step="50" data-i="${i}" data-f="advance" value="${it.advance || ''}" placeholder="0"></label>
                 <label>${esc(T('paid'))} ₹<input type="number" min="0" step="50" data-i="${i}" data-f="payment" value="${it.payment || ''}" placeholder="0"></label>
@@ -483,6 +569,31 @@
         renderReview();
       };
     });
+    $r.querySelectorAll('[data-wsel]').forEach((el) => {
+      el.onchange = () => {
+        const it = draft.items[Number(el.dataset.i)];
+        const k = workById(el.value);
+        it.workId = k ? k.id : null;
+        if (k) it.wage = k.rate;
+        if (k && k.unit === 'acre' && !it.acres) it.flags.push('acres-missing');
+        if (k && k.unit !== 'acre') { it.acres = 0; if (it.work === null) it.work = 1; }
+        renderReview();
+      };
+    });
+    $r.querySelectorAll('[data-acres]').forEach((el) => {
+      el.onclick = () => { const it = draft.items[Number(el.dataset.i)]; it.acres = Math.max(0, (Number(it.acres) || 0) + Number(el.dataset.acres)); if (it.work === 0 || it.work === null) it.work = 1; renderReview(); };
+    });
+    const $dw = document.getElementById('dayWork');
+    if ($dw) $dw.onchange = () => {
+      const k = workById($dw.value);
+      if (!k) return;
+      for (const it of draft.items) {
+        if (it.work === 0) continue;
+        it.workId = k.id; it.wage = k.rate;
+        if (k.unit !== 'acre') it.acres = 0; else if (!it.acres) it.flags.push('acres-missing');
+      }
+      renderReview();
+    };
     $r.querySelectorAll('[data-work]').forEach((el) => {
       el.onclick = () => { const it = draft.items[Number(el.dataset.i)]; const v = Number(el.dataset.work); it.work = it.work === v ? null : v; renderReview(); };
     });
@@ -525,7 +636,7 @@
     const add = document.getElementById('addRow');
     if (add) add.onchange = () => {
       const w = workerById(add.value);
-      if (w) { draft.items.push({ workerId: w.id, name: w.name, lang: w.lang, wage: w.wage, work: 1, advance: 0, payment: 0, flags: [] }); renderReview(); }
+      if (w) { const k = workById(w.workId); draft.items.push({ workerId: w.id, name: w.name, lang: w.lang, wage: k ? k.rate : w.wage, workId: k ? k.id : null, acres: 0, work: 1, advance: 0, payment: 0, flags: [] }); renderReview(); }
     };
     document.getElementById('hearBack').onclick = () => readBack(false);
     document.getElementById('discard').onclick = clearToday;
@@ -539,7 +650,7 @@
     try {
       const out = await api('POST', '/api/days', {
         date: draft.date, transcript: draft.transcript, lang: draft.lang, source: 'voice',
-        items: draft.items.map((it) => ({ workerId: it.workerId, work: it.work, wage: it.wage, advance: it.advance, payment: it.payment })),
+        items: draft.items.map((it) => ({ workerId: it.workerId, work: it.work, workId: it.workId, acres: it.acres, wage: it.wage, advance: it.advance, payment: it.payment })),
       });
       await refresh();
       draft = null; transcript = ''; typing = false; lastSaved = out; lastSaved.fresh = true;
@@ -804,12 +915,121 @@
   }
 
   // ======================================================================
+  // WORK & RATES — crops, their work, rate per day or per acre (voice first)
+  // ======================================================================
+  let workersView = 'people';
+
+  function viewToggle() {
+    return `<div class="view-toggle" role="tablist">
+      <button class="${workersView === 'people' ? 'on' : ''}" data-view="people">${esc(T('tab_workers'))}</button>
+      <button class="${workersView === 'rates' ? 'on' : ''}" data-view="rates">${esc(T('tab_rates'))}</button>
+    </div>`;
+  }
+  function wireToggle() {
+    document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { workersView = b.dataset.view; renderWorkers(); }; });
+  }
+
+  function renderRates() {
+    const cats = state.categories;
+    const usage = (kid) => state.workers.filter((w) => w.workId === kid).length;
+    const l = UI.uiLang(lang());
+    const otherNames = (k) => ['te', 'hi', 'en'].filter((x) => x !== l && k.names[x] && k.names[x] !== k.names[l]).map((x) => k.names[x]).join(' · ');
+    $app.innerHTML = `
+      ${viewToggle()}
+      <section class="card add-card">
+        <h1>${esc(T('rates_title'))}</h1>
+        <p class="muted">${esc(T('rates_sub'))}</p>
+        <div class="voice-add">
+          <div class="mic-ring small"><span class="wave-ring"></span><span class="wave-ring"></span>
+            <button id="workMic" class="mic small-mic" aria-label="${esc(T('add_work'))}"><svg class="mic-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/></svg></button>
+          </div>
+          <div>
+            <strong>${esc(T('just_say'))}</strong> ${esc(T('say_work'))}
+            <div class="muted">${esc(T('eg'))} “పత్తి ఏరుడు, రోజుకి 500, పత్తి” · “మిరప కోత, ఎకరానికి 3000, మిరప” · “धान कटाई, प्रति एकड़ 2500, धान”</div>
+            <div id="workHeard" class="interim"></div>
+          </div>
+        </div>
+        <form id="addWork" class="grid-form">
+          <label class="field">${esc(T('crop'))} <select name="catId" id="wCat">${cats.map((c) => `<option value="${c.id}">${esc(catNameUI(c))}</option>`).join('')}<option value="__new">${esc(T('new_crop'))}</option></select></label>
+          <label class="field" id="newCatField" hidden>${esc(T('new_crop_name'))} <input name="newCat" placeholder="మిరప"></label>
+          <label class="field">${esc(T('work_name'))} <input name="name" required placeholder="పత్తి ఏరుడు"></label>
+          <label class="field">${esc(T('rate'))} <input name="rate" type="number" min="0" step="50" value="500" required></label>
+          <label class="field">${esc(T('unit'))} <select name="unit"><option value="day">${esc(T('unit_day'))}</option><option value="acre">${esc(T('unit_acre'))}</option></select></label>
+          <div class="field end-self"><button class="btn primary">${esc(T('add_work'))}</button></div>
+        </form>
+      </section>
+
+      ${cats.map((c, ci) => {
+        const ks = state.works.filter((k) => k.catId === c.id);
+        return `<section class="card crop-card stagger" style="--i:${ci}">
+          <div class="row between"><h2>🌾 ${esc(catNameUI(c))}</h2><span class="muted tiny">${ks.length}</span></div>
+          ${ks.map((k) => `
+            <div class="work-row">
+              <div class="grow"><strong>${esc(workNameUI(k))}</strong><div class="tiny muted">${esc(otherNames(k))}</div></div>
+              <span class="pill">${esc(T('n_people', usage(k.id)))}</span>
+              <label class="rate-in">₹<input type="number" min="0" step="50" value="${k.rate}" data-rate="${k.id}" aria-label="${esc(T('rate'))}"></label>
+              <select data-unit="${k.id}" aria-label="${esc(T('unit'))}"><option value="day" ${k.unit === 'day' ? 'selected' : ''}>${esc(T('unit_day'))}</option><option value="acre" ${k.unit === 'acre' ? 'selected' : ''}>${esc(T('unit_acre'))}</option></select>
+            </div>`).join('') || `<p class="muted tiny">—</p>`}
+        </section>`;
+      }).join('')}`;
+
+    wireToggle();
+    const form = document.getElementById('addWork');
+    const $cat = document.getElementById('wCat');
+    const $newCat = document.getElementById('newCatField');
+    $cat.onchange = () => { $newCat.hidden = $cat.value !== '__new'; };
+    const fill = (text) => {
+      const p = window.BoloParser.parseWorkSpeech(text, { categories: state.categories });
+      if (p.name) form.name.value = p.name;
+      if (p.rate) form.rate.value = p.rate;
+      if (p.unit) form.unit.value = p.unit;
+      if (p.catId) { $cat.value = p.catId; $newCat.hidden = true; }
+      else if (p.newCat) { $cat.value = '__new'; $newCat.hidden = false; form.newCat.value = p.newCat; }
+    };
+    const $mic = document.getElementById('workMic');
+    const $ring = $mic.parentElement;
+    const $heard = document.getElementById('workHeard');
+    const setL = (on) => { if ($mic.classList.contains('listening') !== on) chime(on); $mic.classList.toggle('listening', on); $ring.classList.toggle('listening', on); };
+    $mic.onclick = () => {
+      if (!Listener.supported()) { toast(T('mic_hint_nomic'), 'warn'); return; }
+      if (listener.active) { listener.stop(); return; }
+      const ok = listener.start(speechCode(lang()), {
+        onText: (full, interim) => { const t = (full + ' ' + interim).trim(); $heard.textContent = '“' + t + '”'; fill(t); },
+        onEnd: (full) => { setL(false); if (full) { fill(full); toast(T('check_add')); } },
+        onError: (e) => { setL(false); if (e !== 'aborted') toast(T('voice_err') + e, 'warn'); },
+      });
+      if (ok) setL(true);
+    };
+    form.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const ul = UI.uiLang(lang());
+      const name = form.name.value.trim();
+      const body = { names: { [ul]: name }, rate: form.rate.value, unit: form.unit.value };
+      if ($cat.value === '__new') body.catNames = { [ul]: form.newCat.value.trim() || name };
+      else body.catId = $cat.value;
+      try {
+        await api('POST', '/api/works', body);
+        toast(T('work_added', name));
+        await refresh(); renderRates();
+      } catch (e) { toast(e.message, 'warn'); }
+    };
+    document.querySelectorAll('[data-rate]').forEach((el) => {
+      el.onchange = async () => { await api('PUT', '/api/works/' + el.dataset.rate, { rate: el.value }); await refresh(); toast(T('rate_saved')); };
+    });
+    document.querySelectorAll('[data-unit]').forEach((el) => {
+      el.onchange = async () => { await api('PUT', '/api/works/' + el.dataset.unit, { unit: el.value }); await refresh(); toast(T('rate_saved')); };
+    });
+  }
+
+  // ======================================================================
   // WORKERS
   // ======================================================================
   function renderWorkers() {
+    if (workersView === 'rates') return renderRates();
     const ws = state.workers;
     const totalDue = ws.reduce((s, w) => s + Math.max(0, w.balance), 0);
     $app.innerHTML = `
+      ${viewToggle()}
       <section class="card add-card">
         <h1>${esc(T('add_worker_title'))}</h1>
         <div class="voice-add">
@@ -825,6 +1045,7 @@
         <form id="addWorker" class="grid-form">
           <label class="field">${esc(T('f_name'))} <input name="name" required placeholder="Gopal"></label>
           <label class="field">${esc(T('f_lang'))} <select name="lang">${langOptions('hi', false)}</select></label>
+          <label class="field">${esc(T('usual_work'))} <select name="workId" id="wWork">${workOptions('', T('no_work'))}</select></label>
           <label class="field">${esc(T('f_wage'))} <input name="wage" type="number" min="0" step="10" value="600" required></label>
           <label class="field">${esc(T('f_phone'))} <input name="phone" inputmode="tel" placeholder="98xxxxxxxx"></label>
           <input type="hidden" name="aliases">
@@ -839,13 +1060,16 @@
             <a class="worker-card stagger ${w.active === false ? 'inactive' : ''}" style="--i:${i}" href="#/worker/${w.id}">
               <div class="row gap">${avatar(w.name)}<div class="grow"><strong>${esc(w.name)}</strong><div class="tiny muted">${esc(langLabel(w.lang))}</div></div><span class="go">→</span></div>
               <div class="big-num ${w.balance < 0 ? 'neg' : ''}">${rupees(Math.abs(w.balance))}</div>
-              <div class="tiny muted">${esc(w.balance < 0 ? T('adv_recover') : w.balance > 0 ? T('due_worker') : T('settled'))} · ${esc(T('n_days', w.days))} · ${rupees(w.wage)}${esc(T('per_day'))}</div>
+              <div class="tiny muted">${esc(w.balance < 0 ? T('adv_recover') : w.balance > 0 ? T('due_worker') : T('settled'))} · ${esc(T('n_days', w.days))}</div>
+              ${workById(w.workId) ? `<div class="tiny work-tag">🌾 ${esc(workNameUI(workById(w.workId)))} · ₹${workById(w.workId).rate}${esc(workById(w.workId).unit === 'acre' ? T('per_acre') : T('per_day'))}</div>` : `<div class="tiny muted">${rupees(w.wage)}${esc(T('per_day'))}</div>`}
               <div class="row gap tiny">${w.pending ? `<span class="pill wait">${esc(T('n_waiting', w.pending))}</span>` : ''}${w.disputed ? `<span class="pill bad">${esc(T('n_disputed', w.disputed))}</span>` : ''}</div>
             </a>`).join('') || `<p class="muted">${esc(T('no_workers'))}</p>`}
         </div>
       </section>`;
 
+    wireToggle();
     const form = document.getElementById('addWorker');
+    form.workId.onchange = () => { const k = workById(form.workId.value); if (k) form.wage.value = k.rate; };
     const $mic = document.getElementById('addMic');
     const $ring = $mic.parentElement;
     const $heard = document.getElementById('addHeard');
@@ -855,6 +1079,12 @@
       if (p.alias && p.alias !== p.name) form.aliases.value = p.alias;
       if (p.lang) form.lang.value = p.lang;
       if (p.wage) form.wage.value = p.wage;
+      const idx = window.BoloParser.buildWorkIndex(state.works, []);
+      for (const word of text.split(/[\s,]+/)) {
+        const key = window.BoloParser.wordKey(word);
+        const hit = idx.find((e) => e.kind === 'work' && (key === e.key || (key.startsWith(e.key) && key.length - e.key.length <= 3)));
+        if (hit) { form.workId.value = hit.id; if (!p.wage) form.wage.value = workById(hit.id).rate; if (p.name && window.BoloParser.wordKey(p.alias || p.name) === key) form.name.value = ''; break; }
+      }
     };
     const setListening = (on) => { if ($mic.classList.contains('listening') !== on) chime(on); $mic.classList.toggle('listening', on); $ring.classList.toggle('listening', on); };
     $mic.onclick = () => {
@@ -871,7 +1101,7 @@
       ev.preventDefault();
       const fd = new FormData(form);
       try {
-        await api('POST', '/api/workers', { name: fd.get('name'), aliases: fd.get('aliases'), lang: fd.get('lang'), wage: fd.get('wage'), phone: fd.get('phone') });
+        await api('POST', '/api/workers', { name: fd.get('name'), aliases: fd.get('aliases'), lang: fd.get('lang'), wage: fd.get('wage'), phone: fd.get('phone'), workId: fd.get('workId') || null });
         toast(T('added', fd.get('name')));
         await refresh(); renderWorkers();
       } catch (e) { toast(e.message, 'warn'); }
@@ -916,7 +1146,7 @@
           <thead><tr><th>${esc(T('date'))}</th><th>${esc(T('what'))}</th><th class="num">${esc(T('amount'))}</th></tr></thead>
           <tbody>${Object.keys(byDate).map((date) => byDate[date].map((e) => `
             <tr class="${e.voided ? 'voided' : ''}"><td>${esc(uiDate(date))}</td>
-              <td>${esc(e.type === 'work' ? workLabel(e.units) : e.type === 'advance' ? T('advance') : T('payment'))}</td>
+              <td>${esc(e.type === 'work' ? (e.acres ? `${workNameUI(workById(e.workId))} · ${e.acres} ${T('acres_unit')}` : workLabel(e.units) + (e.workId ? ' · ' + workNameUI(workById(e.workId)) : '')) : e.type === 'advance' ? T('advance') : T('payment'))}</td>
               <td class="num ${e.type === 'work' ? 'pos' : 'neg'}">${e.type === 'work' ? '+' : '−'}${rupees(e.amount)}</td></tr>`).join('')).join('') || `<tr><td colspan="3" class="muted">${esc(T('nothing'))}</td></tr>`}
           </tbody>
         </table></div>
@@ -928,6 +1158,7 @@
           <label class="field">${esc(T('f_name'))} <input name="name" value="${esc(w.name)}"></label>
           <label class="field">${esc(T('alias_f'))} <input name="aliases" value="${esc((w.aliases || []).join(', '))}"></label>
           <label class="field">${esc(T('f_lang'))} <select name="lang">${langOptions(w.lang, false)}</select></label>
+          <label class="field">${esc(T('usual_work'))} <select name="workId">${workOptions(w.workId, T('no_work'))}</select></label>
           <label class="field">${esc(T('f_wage'))} <input name="wage" type="number" value="${w.wage}"></label>
           <label class="field">${esc(T('f_phone'))} <input name="phone" value="${esc(w.phone)}"></label>
           <label class="field">${esc(T('status'))} <select name="active"><option value="true" ${w.active !== false ? 'selected' : ''}>${esc(T('working'))}</option><option value="false" ${w.active === false ? 'selected' : ''}>${esc(T('left'))}</option></select></label>
@@ -953,7 +1184,7 @@
       ev.preventDefault();
       const fd = new FormData(edit);
       try {
-        await api('PUT', '/api/workers/' + w.id, { name: fd.get('name'), aliases: fd.get('aliases'), lang: fd.get('lang'), wage: fd.get('wage'), phone: fd.get('phone'), active: fd.get('active') === 'true' });
+        await api('PUT', '/api/workers/' + w.id, { name: fd.get('name'), aliases: fd.get('aliases'), lang: fd.get('lang'), wage: fd.get('wage'), phone: fd.get('phone'), workId: fd.get('workId') || null, active: fd.get('active') === 'true' });
         toast(T('saved_t')); await refresh(); renderWorker(id);
       } catch (e) { toast(e.message, 'warn'); }
     };

@@ -146,7 +146,8 @@
       prefix: ['advan', 'adwan', 'edvan', 'edwan', 'adavan', 'edavan', 'mungad', 'munpan', 'munbana'] },
     payment: { exact: ['paid', 'pay', 'diya', 'diye', 'di', 'dile', 'dilo', 'dilam', 'ichanu', 'icchanu', 'ichchanu', 'icha', 'iccha', 'ichi', 'kotte', 'koduthen', 'kuduthen', 'koduthe', 'clear', 'settle', 'settled', 'given', 'gave'],
       prefix: ['payment', 'ichhan', 'icchan', 'ichan', 'chellin', 'cellin', 'koduth', 'kodut', 'kuduth', 'diyech', 'jeeth', 'jitam', 'tankh', 'mazdoori', 'majduri'] },
-    days: { exact: ['din', 'dina', 'day', 'days', 'roju', 'rojulu', 'rojul', 'naal', 'naalu', 'nal', 'dinam', 'divas', 'diwas', 'dibas', 'dibos'], prefix: [] },
+    acre: { exact: ['acre', 'acres', 'ekad', 'ekar', 'ekara', 'ekare', 'ekkar'], prefix: ['ekar', 'ekad', 'acre', 'ekkar', 'eker'] },
+    days: { exact: ['rojuki', 'rojuku', 'rojukki', 'dinka', 'dinke', 'perday', 'daily', 'din', 'dina', 'day', 'days', 'roju', 'rojulu', 'rojul', 'naal', 'naalu', 'nal', 'dinam', 'divas', 'diwas', 'dibas', 'dibos'], prefix: [] },
     // Negations: "not came" = absent, "not 500" = cancel that number, "500 kaadu" = cancel
     neg: { exact: ['not', 'nahi', 'nahin', 'nahii', 'naahi', 'nai', 'illa', 'illai', 'no', 'kaadu', 'kadu', 'kaadhu', 'alla', 'nako'], prefix: [] },
     // Self-corrections: what follows replaces what was said before
@@ -285,7 +286,46 @@
     return out.filter((t) => t.sep || t.raw);
   }
 
-  function classify(tokens, nameIndex) {
+  // ---------- crops & work types ----------
+  // Verbs shared by many work names: "kottudu" (beating/doing), "dunnudu" (ploughing)…
+  const GENERIC = new Set(['kottudu', 'kotudu', 'dunnudu', 'vesudu', 'tiyudu', 'tiyadam', 'erudu', 'chesudu', 'pani', 'kuli', 'chalana', 'karna', 'nikalna', 'wage', 'daily', 'work', 'roju', 'machine', 'mashin', 'buai', 'ghas', 'gadi'].map(norm));
+
+  function buildWorkIndex(works, categories) {
+    const idx = [];
+    const add = (kind, id, text) => {
+      String(text || '').split(/[\s,()]+/).filter(Boolean).forEach((w) => {
+        const k = wordKey(w);
+        if (k.length >= 3 && !GENERIC.has(k)) idx.push({ kind, id, key: k });
+      });
+    };
+    for (const c of categories || []) if (c.id !== 'c_general') Object.values(c.names || {}).forEach((n) => add('crop', c.id, n));
+    for (const k of works || []) {
+      if (k.archived) continue;
+      Object.values(k.names || {}).forEach((n) => add('work', k.id, n));
+      (k.aliases || []).forEach((a) => add('work', k.id, a));
+    }
+    return idx;
+  }
+
+  function matchWork(key, workIndex) {
+    let best = null;
+    for (const e of workIndex) {
+      let score = 0;
+      if (key === e.key) score = 1;
+      else if (key.length > e.key.length && key.startsWith(e.key) && key.length - e.key.length <= 3) score = 0.9; // పత్తిలో, नाटु-का
+      else if (e.key.length >= 5 && similarity(key, e.key) >= 0.8) score = 0.8;
+      if (score && (!best || score > best.score || (score === best.score && e.kind === 'work'))) best = { kind: e.kind, id: e.id, score };
+    }
+    return best;
+  }
+
+  /** Default work for a crop: its first per-day work, else its first work. */
+  function cropDefaultWork(catId, works) {
+    const list = (works || []).filter((k) => k.catId === catId && !k.archived);
+    return (list.find((k) => k.unit === 'day') || list[0] || {}).id || null;
+  }
+
+  function classify(tokens, nameIndex, workIndex) {
     for (const t of tokens) {
       if (t.sep) { t.kind = 'sep'; continue; }
       const key = wordKey(t.raw);
@@ -299,15 +339,24 @@
       if (mv) { t.kind = 'mult'; t.value = mv; continue; }
       const comp = splitCompound(key);
       if (comp) { t.kind = 'num'; t.value = comp.unit * comp.mult; continue; }
+      // "rendunnara" = two and a half; "ekarannara" = one and a half acres
+      if (/nara$/.test(key) && key.length > 5) {
+        const base = key.slice(0, -4);
+        if (NUM_UNITS_N.has(base)) { t.kind = 'num'; t.value = NUM_UNITS_N.get(base) + 0.5; continue; }
+        if (KWN.acre.prefix.some((p) => base.startsWith(p))) { t.kind = 'acre'; t.plusHalf = true; continue; }
+      }
+      const wk = workIndex && workIndex.length ? matchWork(key, workIndex) : null;
+      if (wk && wk.score >= 0.9) { t.kind = wk.kind; t.workRef = wk.id; continue; }
       // Keywords before names, so "aaya" never matches a worker called Aaya by accident... unless exact
       const nm = matchName(key, nameIndex);
       if (nm && nm.score >= 0.95) { t.kind = 'name'; t.worker = nm; continue; }
       let kw = null;
-      for (const kind of ['sep', 'rupee', 'days', 'neg', 'fix', 'pronoun', 'advance', 'payment', 'half', 'full', 'absent', 'present', 'all']) {
+      for (const kind of ['sep', 'rupee', 'acre', 'days', 'neg', 'fix', 'pronoun', 'advance', 'payment', 'half', 'full', 'absent', 'present', 'all']) {
         if (isKw(kind, key)) { kw = kind; break; }
       }
       if (kw) { t.kind = kw; continue; }
       if (nm) { t.kind = 'name'; t.worker = nm; continue; }
+      if (wk) { t.kind = wk.kind; t.workRef = wk.id; continue; }
       t.kind = 'other';
     }
     return tokens;
@@ -343,16 +392,21 @@
   // ---------- 5. Walk the words ----------
   // Fillers that are never a worker's name (used when guessing a new name)
   const NOT_NAMES = new Set(['today', 'yesterday', 'okay', 'ok', 'its', 'it', 'is', 'was', 'i', 'have', 'has', 'had', 'the', 'a', 'an', 'to', 'for', 'of', 'my', 'me', 'we', 'did', 'do', 'and', 'so', 'also', 'only', 'more', 'extra', 'just', 'then', 'came', 'work', 'day',
-    'aaj', 'kal', 'ne', 'ko', 'ki', 'ka', 'ke', 'hai', 'tha', 'thi', 'maine', 'mene', 'main', 'ivala', 'ivvala', 'eeroju', 'ee', 'ninna', 'nenu', 'naa', 'ki', 'ku', 'gaaru', 'garu', 'inru', 'naan', 'indu', 'naanu', 'aamhi', 'mi', 'aami', 'aaj', 'ajke', 'kooli', 'kuli', 'majuri', 'wage', 'wages', 'money', 'paisa', 'paise', 'dabbulu', 'dabbu'].map(norm));
+    'aaj', 'kal', 'ne', 'ko', 'ki', 'ka', 'ke', 'hai', 'tha', 'thi', 'maine', 'mene', 'main', 'ivala', 'ivvala', 'eeroju', 'ee', 'ninna', 'nenu', 'naa', 'ki', 'ku', 'gaaru', 'garu', 'inru', 'naan', 'indu', 'naanu', 'aamhi', 'mi', 'aami', 'aaj', 'ajke', 'kooli', 'kuli', 'majuri', 'wage', 'wages', 'money', 'paisa', 'paise', 'dabbulu', 'dabbu',
+    'kottudu', 'dunnudu', 'vesudu', 'tiyudu', 'erudu', 'pani', 'lo', 'polam', 'chenu', 'khet', 'field', 'farm'].map(norm));
 
   function displayName(raw) {
     const lat = transliterateWord(raw).replace(/aa/g, 'a').replace(/ii/g, 'i').replace(/uu/g, 'u').replace(/[^a-z]/gi, '');
     return lat ? lat.charAt(0).toUpperCase() + lat.slice(1).toLowerCase() : raw;
   }
 
-  function parse(text, workers) {
+  function parse(text, workers, opts) {
+    opts = opts || {};
+    const works = opts.works || [];
     const nameIndex = buildNameIndex(workers || []);
-    const tokens = mergeNumbers(classify(tokenize(String(text || '')), nameIndex));
+    const workIndex = buildWorkIndex(works, opts.categories);
+    const tokens = mergeNumbers(classify(tokenize(String(text || '')), nameIndex, workIndex));
+    let dayWorkId = null;
     const items = new Map(); // workerId -> item
     const unmatched = [];
     const newNames = [];
@@ -360,7 +414,7 @@
     let lastGroup = [];
 
     const getItem = (w) => {
-      if (!items.has(w.id)) items.set(w.id, { workerId: w.id, name: w.name, work: null, advance: null, payment: null, flags: [], heard: [] });
+      if (!items.has(w.id)) items.set(w.id, { workerId: w.id, name: w.name, work: null, workId: null, acres: 0, advance: null, payment: null, flags: [], heard: [] });
       return items.get(w.id);
     };
 
@@ -370,7 +424,7 @@
     let snippet = [];
     let others = [];     // unrecognised words in this clause (possible new names)
 
-    function newAttrs() { return { half: false, full: false, absent: false, present: false, advance: false, payment: false, days: null, amounts: [], any: false, pronoun: false, fix: false }; }
+    function newAttrs() { return { half: false, full: false, absent: false, present: false, advance: false, payment: false, days: null, amounts: [], any: false, pronoun: false, fix: false, workId: null, acres: 0 }; }
 
     function flush() {
       const a = attrs;
@@ -378,7 +432,9 @@
       // "...I gave HIM 200" / "sorry, 300" → the worker just talked about
       if (!group.length && !groupAll && a.any && (a.pronoun || a.fix || !others.length) && lastGroup.length) target = lastGroup;
 
-      if (!target.length && !groupAll) {
+      if (!target.length && !groupAll && a.workId && !a.amounts.length && !a.acres) {
+        dayWorkId = a.workId; // "ఈ రోజు పత్తిలో…" — the day's work for everyone
+      } else if (!target.length && !groupAll) {
         if (a.any) {
           unmatched.push(snippet.join(' '));
           const cand = others.find((o) => o.key.length >= 3 && !NOT_NAMES.has(o.key) && !/^\d/.test(o.key));
@@ -392,9 +448,11 @@
         else if (a.full || a.present) work = 1;
         else if (target === group && !a.amounts.length && !a.advance && !a.payment && !a.fix) work = 1; // just named → came
 
+        if (a.acres && work === null) work = null; // per-acre work is paid by area
         if (groupAll) {
           if (work !== 0 && work !== null) allPresent = work;
-          else if (work === null && !a.amounts.length) allPresent = 1;
+          else if (work === null && !a.amounts.length && !a.acres) allPresent = 1;
+          if (a.workId) dayWorkId = a.workId;
         }
         // The last thing said wins: a later amount REPLACES an earlier one for the same worker.
         const amt = a.amounts.length ? a.amounts[a.amounts.length - 1] : null;
@@ -402,6 +460,8 @@
           const it = getItem(w);
           it.heard.push(snippet.join(' '));
           if (work !== null) it.work = work;
+          if (a.workId) it.workId = a.workId;
+          if (a.acres) { it.acres = a.acres; if (it.work === null) it.work = 1; }
           if (amt !== null) {
             if (a.advance) it.advance = amt;
             else if (a.payment) { it.payment = amt; it.flags = it.flags.filter((f) => f !== 'amount-type-unclear'); }
@@ -444,9 +504,19 @@
       }
       if (t.kind === 'fix') { attrs.fix = true; continue; }
       if (t.kind === 'pronoun') { attrs.pronoun = true; continue; }
+      if (t.kind === 'work') { attrs.workId = t.workRef; attrs.any = true; continue; }
+      if (t.kind === 'crop') { if (!attrs.workId) attrs.workId = cropDefaultWork(t.workRef, works); attrs.cropOnly = true; attrs.any = true; continue; }
+      if (t.kind === 'acre') {
+        // "అర ఎకరం" = half an acre, "ఎకరంన్నర" = 1.5, a bare "ఎకరం" = 1
+        if (!attrs.acres) attrs.acres = attrs.half ? 0.5 : 1;
+        if (attrs.half && attrs.acres === 0.5) attrs.half = false;
+        if (t.plusHalf) attrs.acres += 0.5;
+        attrs.any = true; continue;
+      }
       if (t.kind === 'num') {
         if (t.cancelled) continue;
         const next = tokens[i + 1];
+        if (next && next.kind === 'acre') { attrs.acres = t.value + (next.plusHalf ? 0.5 : 0); attrs.any = true; i++; snippet.push(next.raw); continue; }
         // "500 kaadu" / "500 nahi" → cancelled
         if (next && next.kind === 'neg' && !(tokens[i + 2] && ['present', 'days'].includes(tokens[i + 2].kind))) { attrs.fix = true; i++; continue; }
         if (next && next.kind === 'days') { attrs.days = t.value; attrs.any = true; i++; snippet.push(next.raw); continue; }
@@ -469,13 +539,22 @@
     }
 
     const out = Array.from(items.values());
-    for (const it of out) { it.advance = it.advance || 0; it.payment = it.payment || 0; }
+    const byId = new Map((workers || []).map((w) => [w.id, w]));
+    for (const it of out) {
+      it.advance = it.advance || 0; it.payment = it.payment || 0;
+      // the work: said for this person > said for the day > their usual work
+      if (!it.workId && it.work !== null && it.work !== 0) it.workId = dayWorkId || (byId.get(it.workerId) || {}).workId || null;
+      const k = works.find((x) => x.id === it.workId);
+      if (k && k.unit === 'acre' && !it.acres && it.work) it.flags.push('acres-missing');
+      if (k && k.unit !== 'acre') it.acres = 0;
+    }
     return {
       transcript: text,
       items: out,
       unmatched: unmatched.filter((s) => s.trim()),
       newNames: newNames.map(({ heard, name, snippet }) => ({ heard, name, snippet })),
       allPresent: !!allPresent,
+      dayWorkId,
     };
   }
 
@@ -500,5 +579,40 @@
     return res;
   }
 
-  return { parse, parseWorkerSpeech, displayName, transliterateWord, norm, wordKey, matchName, buildNameIndex, tokenize };
+  /**
+   * "పత్తి ఏరుడు, రోజుకి 500, పత్తి" / "మిరప కోత ఎకరానికి 3000 మిరప"
+   * → {name, rate, unit:'day'|'acre', catId | newCat}
+   * The words before the first number are the work's name; a crop said after it picks the crop
+   * (a crop we don't know yet becomes a new crop).
+   */
+  const WORK_FILLERS = new Set(['new', 'work', 'kotta', 'kotha', 'kottha', 'pani', 'naya', 'nayi', 'naye', 'kam', 'kaam', 'panta', 'crop', 'fasal', 'rate', 'per', 'prati', 'ki', 'ku', 'ka', 'ke', 'ko', 'lo', 'and', 'in', 'for', 'the', 'a'].map(norm));
+  function parseWorkSpeech(text, opts) {
+    opts = opts || {};
+    const idx = buildWorkIndex([], opts.categories);
+    const toks = mergeNumbers(classify(tokenize(String(text || '')), [], idx));
+    const res = { name: '', rate: null, unit: null, catId: null, newCat: '' };
+    const nameParts = [], after = [];
+    let seenNum = false;
+    for (const t of toks) {
+      if (t.kind === 'sep' || t.kind === 'rupee') continue;
+      if (t.kind === 'num') { if (t.value >= 10) { res.rate = t.value; seenNum = true; } continue; }
+      if (t.kind === 'acre') { res.unit = 'acre'; seenNum = true; continue; }
+      if (t.kind === 'days') { res.unit = 'day'; seenNum = true; continue; }
+      const key = t.key || wordKey(t.raw);
+      // "new work:" style words are skipped only before the name starts (కొత్త "new" and కోత "harvest" look alike)
+      if (WORK_FILLERS.has(key) && (!nameParts.length || seenNum)) continue;
+      if (!seenNum) nameParts.push(t);
+      else after.push(t);
+    }
+    res.name = nameParts.map((t) => t.raw).join(' ');
+    const cropAfter = after.find((t) => t.kind === 'crop');
+    const cropInName = nameParts.find((t) => t.kind === 'crop');
+    if (cropAfter) res.catId = cropAfter.workRef;
+    else if (after.length) res.newCat = after.map((t) => t.raw).join(' ');
+    else if (cropInName) res.catId = cropInName.workRef;
+    if (!res.unit && res.rate) res.unit = 'day';
+    return res;
+  }
+
+  return { parse, parseWorkerSpeech, parseWorkSpeech, buildWorkIndex, displayName, transliterateWord, norm, wordKey, matchName, buildNameIndex, tokenize };
 });

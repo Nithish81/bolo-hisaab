@@ -43,6 +43,22 @@ Open **http://localhost:3000**. The app starts with 5 demo workers and 3 days of
 
 Pick **Telugu, Hindi or English** in the 🗣️ chip (or Settings) and the whole app switches at once: every screen, the voice input, and the spoken **read-back** ("here's what I understood…") before you confirm. Workers always get receipts in **their own** language (7 languages).
 
+## Crops, work and rates (farm-ready)
+
+Farm wages depend on the work: some are **per day**, some **per acre**. Bolo Hisaab ships with real rates from a family farm in Nagaram village, Hanumakonda district, Telangana:
+
+| Crop | Work | Rate |
+|---|---|---|
+| General | గుంటుక కొట్టుడు (harrowing) | ₹1,000 / acre |
+| General | మందు కొట్టుడు (spraying) | ₹600 / acre |
+| Maize | నాగలి దున్నుడు (ploughing) | ₹2,000 / acre |
+| Paddy | గొర్రు కొట్టుడు (seed drilling) | ₹2,000 / acre |
+| Paddy | నాటు వేసుడు (transplanting) | ₹500 / day |
+| Cotton | రోజు కూలి (daily wage) | ₹500 / day |
+| Cotton | కలుపు తీయుడు / గడ్డి కలుపు (weeding) | ₹300 / day |
+
+Say it the way farmers do: *"ఈ రోజు పత్తిలో అందరూ వచ్చారు, మల్లేష్ రెండున్నర ఎకరాలు గుంటుక కొట్టుడు"* ("today everyone came for cotton; Mallesh did 2½ acres of harrowing"). The app sets cotton daily wage for everyone, and 2.5 acres × ₹1,000 for Mallesh. Add your own crop or work by voice: *"మిరప కోత, ఎకరానికి 3000, మిరప"* ("chilli picking, 3000 per acre, chilli"). Receipts name the work in each worker's own language. Every input box has a 🔊 button that reads it aloud.
+
 ## మాట / बात / Talk: when you don't share a language
 
 At a house build the owner's family often speaks only Telugu while the migrant workers speak only Hindi. The **Talk** tab gives each person their own big mic: you speak Telugu, the phone says it in Hindi; the worker answers in Hindi, the phone says it in Telugu.

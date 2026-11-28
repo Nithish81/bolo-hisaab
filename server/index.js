@@ -61,6 +61,8 @@ route('GET', '/api/health', () => ({ ok: true }));
 route('GET', '/api/state', () => ({
   settings: store.data.settings,
   workers: store.summary(),
+  categories: store.data.categories,
+  works: store.data.works.filter((k) => !k.archived),
   days: store.data.days.slice(-60).reverse(),
   receipts: store.data.receipts.slice(-300),
   ai: ai.status(),
@@ -81,6 +83,25 @@ route('POST', '/api/workers', async (req) => {
   const w = store.addWorker(b);
   await store.save();
   return w;
+});
+
+route('POST', '/api/categories', async (req) => {
+  const c = store.addCategory(await readBody(req));
+  await store.save();
+  return c;
+});
+
+route('POST', '/api/works', async (req) => {
+  const k = store.addWork(await readBody(req));
+  await store.save();
+  return k;
+});
+
+route('PUT', '/api/works/:id', async (req, p) => {
+  const k = store.updateWork(p.id, await readBody(req));
+  if (!k) throw Object.assign(new Error('work not found'), { status: 404 });
+  await store.save();
+  return k;
 });
 
 route('PUT', '/api/workers/:id', async (req, p) => {
@@ -107,6 +128,7 @@ route('POST', '/api/days', async (req) => {
   const b = await readBody(req);
   if (!isDate(b.date)) throw bad('date must be YYYY-MM-DD');
   if (!Array.isArray(b.items) || !b.items.length) throw bad('nothing to save');
+  for (const it of b.items) if (it.workId && !store.work(it.workId)) throw bad('unknown work type');
   const result = store.recordDay({ date: b.date, transcript: b.transcript, lang: b.lang, items: b.items, source: b.source });
   await store.save();
   return result;
