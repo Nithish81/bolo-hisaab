@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bolo Hisaab — spoken wage ledger</title>
+  <meta name="description" content="Speak the day's work in any Indian language. Workers hear their wage receipt in their own language and reply Correct or Wrong.">
+  <meta name="theme-color" content="#1f4d3a">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <a href="#/today" class="brand">
+      <img src="/icon.svg" alt="" width="30" height="30">
+      <span><strong>Bolo Hisaab</strong><small>బోలో హిసాబ్ · बोलो हिसाब</small></span>
+    </a>
+    <nav class="tabs" id="tabs">
+      <a href="#/today" data-tab="today">🎙️ <span>Today</span></a>
+      <a href="#/workers" data-tab="workers">👷 <span>Workers</span></a>
+      <a href="#/days" data-tab="days">📒 <span>Days</span></a>
+      <a href="#/settings" data-tab="settings">⚙️ <span>Settings</span></a>
+    </nav>
+  </header>
+
+  <main id="app" class="container" aria-live="polite"></main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="/js/parser.js"></script>
+  <script src="/js/i18n.js"></script>
+  <script src="/js/voice.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    image: bolo-hisaab:latest
+    ports:
+      - "3000:3000"
+    environment:
+      # All optional. The app starts and works fully without any of these.
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - DEMO_SEED=${DEMO_SEED:-true}
+    volumes:
+      - hisaab-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  hisaab-data:

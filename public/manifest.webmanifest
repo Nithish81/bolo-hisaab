@@ -1,0 +1,9 @@
+{
+  "name": "Bolo Hisaab",
+  "short_name": "Bolo Hisaab",
+  "start_url": "/#/today",
+  "display": "standalone",
+  "background_color": "#f7f3ea",
+  "theme_color": "#1f4d3a",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,214 @@
+'use strict';
+/*
+ * Bolo Hisaab server — plain Node.js, no dependencies.
+ * Serves the web app from /public and a small JSON API under /api.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { Store } = require('./store');
+const { seed } = require('./seed');
+const ai = require('./ai');
+
+const PORT = Number(process.env.PORT) || 3000;
+const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data', 'db.json');
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const DEMO_SEED = (process.env.DEMO_SEED || 'true') !== 'false';
+
+const store = new Store(DATA_FILE);
+if (!store.load() && DEMO_SEED) { seed(store); store.save(); console.log('Fresh start: loaded demo workers'); }
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
+};
+
+// ---------- tiny router ----------
+const routes = [];
+function route(method, pattern, handler) {
+  const keys = [];
+  const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
+  routes.push({ method, re, keys, handler });
+}
+
+function send(res, status, body, headers) {
+  const isBuf = Buffer.isBuffer(body);
+  const data = isBuf ? body : JSON.stringify(body);
+  res.writeHead(status, Object.assign({ 'content-type': isBuf ? 'application/octet-stream' : 'application/json; charset=utf-8', 'cache-control': 'no-store' }, headers || {}));
+  res.end(data);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > 1e6) { reject(new Error('body too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { reject(Object.assign(new Error('invalid JSON'), { status: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+
+const LANG_CODES = new Set(['te', 'hi', 'ta', 'kn', 'mr', 'bn', 'en']);
+const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+
+// ---------- API ----------
+route('GET', '/api/health', () => ({ ok: true }));
+
+route('GET', '/api/state', () => ({
+  settings: store.data.settings,
+  workers: store.summary(),
+  days: store.data.days.slice(-60).reverse(),
+  receipts: store.data.receipts.slice(-300),
+  ai: ai.status(),
+}));
+
+route('PUT', '/api/settings', async (req) => {
+  const b = await readBody(req);
+  if (b.employerName !== undefined) store.data.settings.employerName = String(b.employerName).slice(0, 80);
+  if (b.employerLang !== undefined) store.data.settings.employerLang = String(b.employerLang).slice(0, 12);
+  await store.save();
+  return store.data.settings;
+});
+
+route('POST', '/api/workers', async (req) => {
+  const b = await readBody(req);
+  if (!String(b.name || '').trim()) throw bad('name is required');
+  if (b.lang && !LANG_CODES.has(b.lang)) throw bad('unknown language');
+  const w = store.addWorker(b);
+  await store.save();
+  return w;
+});
+
+route('PUT', '/api/workers/:id', async (req, p) => {
+  const b = await readBody(req);
+  if (b.lang && !LANG_CODES.has(b.lang)) throw bad('unknown language');
+  const w = store.updateWorker(p.id, b);
+  if (!w) throw Object.assign(new Error('worker not found'), { status: 404 });
+  await store.save();
+  return w;
+});
+
+route('GET', '/api/workers/:id', (req, p) => {
+  const w = store.worker(p.id);
+  if (!w) throw Object.assign(new Error('worker not found'), { status: 404 });
+  return {
+    worker: w,
+    balance: store.balance(w.id),
+    entries: store.data.entries.filter((e) => e.workerId === w.id).sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt)),
+    receipts: store.data.receipts.filter((r) => r.workerId === w.id).reverse(),
+  };
+});
+
+route('POST', '/api/days', async (req) => {
+  const b = await readBody(req);
+  if (!isDate(b.date)) throw bad('date must be YYYY-MM-DD');
+  if (!Array.isArray(b.items) || !b.items.length) throw bad('nothing to save');
+  const result = store.recordDay({ date: b.date, transcript: b.transcript, lang: b.lang, items: b.items, source: b.source });
+  await store.save();
+  return result;
+});
+
+route('POST', '/api/days/:id/void', async (req, p) => {
+  const d = store.voidDay(p.id);
+  if (!d) throw Object.assign(new Error('day not found'), { status: 404 });
+  await store.save();
+  return d;
+});
+
+route('POST', '/api/settle', async (req) => {
+  const b = await readBody(req);
+  const w = store.worker(b.workerId);
+  if (!w) throw bad('unknown worker');
+  const amount = Math.round(Number(b.amount) || 0);
+  if (amount <= 0) throw bad('amount must be more than 0');
+  const date = isDate(b.date) ? b.date : new Date().toISOString().slice(0, 10);
+  const result = store.recordDay({ date, transcript: b.note || 'Settlement', items: [{ workerId: w.id, work: null, payment: amount }], source: 'settle' });
+  await store.save();
+  return result;
+});
+
+// Public: what the worker opens on their phone
+route('GET', '/api/receipts/:token', (req, p) => {
+  const v = store.receiptView(p.token);
+  if (!v) throw Object.assign(new Error('receipt not found'), { status: 404 });
+  return v;
+});
+
+route('POST', '/api/receipts/:token/respond', async (req, p) => {
+  const b = await readBody(req);
+  if (!['correct', 'wrong'].includes(b.status)) throw bad('status must be correct or wrong');
+  const r = store.respond(p.token, b.status, b.comment);
+  if (!r) throw Object.assign(new Error('receipt not found'), { status: 404 });
+  await store.save();
+  return { ok: true, status: r.status };
+});
+
+route('GET', '/api/ai/status', () => ai.status());
+
+route('POST', '/api/ai/parse', async (req) => {
+  const b = await readBody(req);
+  return ai.llmParse(String(b.transcript || ''), store.data.workers.filter((w) => w.active !== false));
+});
+
+route('POST', '/api/ai/tts', async (req, p, res) => {
+  const b = await readBody(req);
+  const audio = await ai.tts(String(b.text || ''), String(b.lang || 'en'));
+  send(res, 200, audio, { 'content-type': 'audio/wav' });
+  return undefined; // already sent
+});
+
+route('POST', '/api/demo/reset', async (req) => {
+  const b = await readBody(req);
+  await store.reset();
+  if (b.seed !== false) { seed(store); await store.save(); }
+  return { ok: true };
+});
+
+// ---------- static files ----------
+function serveStatic(req, res) {
+  let urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (urlPath === '/' || !path.extname(urlPath)) urlPath = '/index.html'; // SPA fallback
+  const file = path.normalize(path.join(PUBLIC_DIR, urlPath));
+  if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.end(data);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (!url.pathname.startsWith('/api/')) return serveStatic(req, res);
+  for (const r of routes) {
+    if (r.method !== req.method) continue;
+    const m = url.pathname.match(r.re);
+    if (!m) continue;
+    const params = {};
+    r.keys.forEach((k, i) => { params[k] = decodeURIComponent(m[i + 1]); });
+    try {
+      const out = await r.handler(req, params, res);
+      if (out !== undefined) send(res, 200, out);
+    } catch (e) {
+      if (e.code === 'KEY_NOT_SET') return send(res, 501, { error: e.message, code: 'KEY_NOT_SET' });
+      const status = e.status || 500;
+      if (status === 500) console.error(e);
+      send(res, status, { error: e.message || 'server error' });
+    }
+    return;
+  }
+  send(res, 404, { error: 'not found' });
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  const st = ai.status();
+  console.log(`Bolo Hisaab running on http://localhost:${PORT}`);
+  console.log(`  parser: ${st.llm.message}`);
+  console.log(`  voice:  ${st.tts.message}`);
+});
+
+module.exports = server;

@@ -1,0 +1,32 @@
+name: Docker start check
+
+# Proves the app starts with one command and no keys, the way judges run it.
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit + API tests
+        run: npm test
+      - name: Start with docker compose (no .env, no keys)
+        run: docker compose up -d --build
+      - name: Main screen answers on port 3000
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/ | grep -q "Bolo Hisaab"; then echo "App is up"; exit 0; fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - name: API works without keys
+        run: |
+          curl -fsS http://localhost:3000/api/health
+          curl -fsS http://localhost:3000/api/state | grep -q '"workers"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3000/api/ai/parse -H 'content-type: application/json' -d '{}')" = "501"
+      - name: Stop
+        if: always()
+        run: docker compose down -v

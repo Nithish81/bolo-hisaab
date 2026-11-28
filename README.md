@@ -1,0 +1,85 @@
+# Bolo Hisaab · బోలో హిసాబ్ · बोलो हिसाब
+
+**A spoken wage ledger for daily-wage work.** The employer (a mestri on a building site, or a farmer) speaks the day's hisaab in their own language: who came, half day, absent, advance, payment. Each worker then hears a voice receipt **in their own language** and taps **Correct ✅ or Wrong ❌**.
+
+> Built for the Wispr Flow × Scaler HackOS hackathon (Round 2 prototype).
+
+## Why
+
+In India, daily-wage accounts often live in one person's memory or a notebook nobody else can read. When the employer speaks Telugu and the workers speak Hindi, the language gap turns every payday into an argument: how many days, how much advance, what's still due. Bolo Hisaab makes the hisaab **spoken, shared and confirmed every day**, so disputes surface on day one, not at month end.
+
+## Run it (one command)
+
+```bash
+git clone https://github.com/<your-username>/bolo-hisaab.git
+cd bolo-hisaab
+docker compose up --build
+```
+
+Open **http://localhost:3000**. The app starts with 5 demo workers and 3 days of history.
+
+- **No keys, no `.env` needed.** Everything works out of the box.
+- **Voice input** needs **Chrome or Edge**, and the microphone works on `http://localhost`. In other browsers, type or use **Try an example**.
+- Without Docker: `npm start` (Node 18+, no `npm install` needed: zero dependencies).
+- Tests: `npm test`
+
+## How to try it (2 minutes)
+
+1. **Today** tab → pick *I speak: Telugu* (or Hindi/English…) → tap 🎙️ and say, for example:
+   - Telugu: `అందరూ వచ్చారు, లక్ష్మి సగం రోజు, మురుగన్ రాలేదు. రమేష్ కి 500 అడ్వాన్స్ ఇచ్చాను`
+   - Hindi: `सब आए, राजू आधा दिन, मुरुगन नहीं आया, रमेश को 500 एडवांस दिया`
+   - English: `Everyone came, Lakshmi half day, Murugan absent, Ramesh 500 advance`
+
+   …or just press **Try an example**.
+2. Check the table (edit anything), then **Confirm & make receipts**.
+3. Press **🔊 Play** to hear a worker's receipt in *their* language, or **Open worker view**. This is the page the worker opens on their phone from WhatsApp. Tap ✅ or ❌ (and say what's wrong).
+4. **Workers** shows each worker's running balance; **Record payment** settles it and sends a new receipt. **Days** shows every spoken day word for word, with each worker's answer.
+
+## What's inside
+
+| Part | How it works | Needs a key? |
+|---|---|---|
+| Voice input, 12 Indian languages | Browser Web Speech API (te-IN, hi-IN, ta-IN, kn-IN, mr-IN, bn-IN, gu-IN, ml-IN, pa-IN, or-IN, ur-IN, en-IN) | No |
+| Understanding the speech | Built-in parser (`public/js/parser.js`): transliterates any Indic script to Latin with one table (all Indic Unicode blocks share a layout), normalises spelling so `Ramesh` = `రమేష్` = `रमेश`, fuzzy-matches worker names (with case suffixes like `-కి`, `-को`), and understands half/full/absent/advance/paid/"everyone came"/"3 days" plus number words (`पाँच सौ`, `రెండు వేలు`) | No |
+| Voice receipts in 7 languages | Pre-written templates (`public/js/i18n.js`): Telugu, Hindi, Tamil, Kannada, Marathi, Bengali, English, read aloud by the browser voice | No |
+| Ledger | Node.js server, JSON file store with atomic writes, running balance = earned − advances − payments | No |
+| *Optional:* AI parser | Any OpenAI-compatible API via `LLM_API_KEY`, for free-form speech the rules miss. Falls back to the built-in parser on any error | Optional |
+| *Optional:* natural voices | Sarvam AI Bulbul TTS via `SARVAM_API_KEY`. Falls back to the browser voice | Optional |
+
+If an optional key is not set, the app shows **"key not set"** in Settings and keeps working on the free path.
+
+## Optional keys
+
+```bash
+cp .env.example .env   # then fill in the keys you have
+docker compose up --build
+```
+
+## Project layout
+
+```
+server/index.js    HTTP server + JSON API (no dependencies)
+server/store.js    ledger, balances, receipts, atomic JSON storage
+server/ai.js       optional LLM parser + Sarvam TTS (off without keys)
+server/seed.js     demo workers and history
+public/js/parser.js  multilingual spoken-day parser (browser + Node)
+public/js/i18n.js    worker receipt templates in 7 languages
+public/js/voice.js   speech recognition + speech synthesis wrappers
+public/js/app.js     employer screens + worker receipt page
+test/              parser and API tests (node --test)
+```
+
+## API (short)
+
+`GET /api/state` · `POST /api/workers` · `PUT /api/workers/:id` · `GET /api/workers/:id` · `POST /api/days` · `POST /api/days/:id/void` · `POST /api/settle` · `GET /api/receipts/:token` · `POST /api/receipts/:token/respond` · `GET /api/ai/status` · `POST /api/ai/parse` · `POST /api/ai/tts` · `POST /api/demo/reset`
+
+## Roadmap (finale)
+
+- WhatsApp voice-note receipts sent automatically, plus IVR phone call for workers without smartphones
+- Worker replies by voice in their own language, transcribed and shown to the employer
+- Multiple sites/farms, weekly settlement summaries, UPI payment links
+- Offline-first PWA with sync
+
+## License
+
+MIT
