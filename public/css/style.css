@@ -483,3 +483,12 @@ body.lang-switch #app { animation: langfade .4s var(--ease); }
 .day-work { margin: 0 0 12px; }
 .acre-seg .acre-in { width: 70px; }
 @media (max-width: 640px) { .work-row .rate-in input { width: 76px; } .work-row select { width: 112px; } }
+
+/* Work & rates form v2 */
+.work-form fieldset { border: 1px solid #eee6d6; border-radius: 16px; padding: 10px 14px 4px; margin: 0 0 12px; }
+.work-form legend { font-weight: 800; color: var(--green); padding: 0 6px; font-size: .9rem; }
+.work-form .field.grow { flex: 1 1 220px; }
+.work-form .rate-field { flex: 0 1 160px; }
+.unit-seg { display: inline-flex; }
+.parsed { background: #eef5f0; border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; }
+.parsed .said { font-size: 1.05rem; margin: 2px 0 8px; }

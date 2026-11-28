@@ -164,7 +164,9 @@ test('Farm: crop for the day, work per person, acres', () => {
 test('Farm: add a work type by voice', () => {
   const { defaultWorks } = require('../server/store.js');
   const { categories } = defaultWorks();
-  assert.deepStrictEqual(P.parseWorkSpeech('పత్తి ఏరుడు, రోజుకి 500, పత్తి', { categories }), { name: 'పత్తి ఏరుడు', rate: 500, unit: 'day', catId: 'c_cotton', newCat: '' });
+  assert.deepStrictEqual(P.parseWorkSpeech('పత్తి ఏరుడు, రోజుకి 500, పత్తి', { categories }), { name: 'పత్తి ఏరుడు', rate: 500, unit: 'day', catId: 'c_cotton', newCat: '', cropOnly: false });
+  const c = P.parseWorkSpeech('కొత్త పంట పేరు శనగలు', { categories });
+  assert.strictEqual(c.cropOnly, true); assert.strictEqual(c.newCat, 'శనగలు'); assert.strictEqual(c.name, '');
   const m = P.parseWorkSpeech('కొత్త పని: మిరప కోత, ఎకరానికి 3000, మిరప', { categories });
   assert.strictEqual(m.name, 'మిరప కోత'); assert.strictEqual(m.unit, 'acre'); assert.strictEqual(m.rate, 3000); assert.strictEqual(m.newCat, 'మిరప');
 });

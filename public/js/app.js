@@ -949,13 +949,31 @@
             <div id="workHeard" class="interim"></div>
           </div>
         </div>
-        <form id="addWork" class="grid-form">
-          <label class="field">${esc(T('crop'))} <select name="catId" id="wCat">${cats.map((c) => `<option value="${c.id}">${esc(catNameUI(c))}</option>`).join('')}<option value="__new">${esc(T('new_crop'))}</option></select></label>
-          <label class="field" id="newCatField" hidden>${esc(T('new_crop_name'))} <input name="newCat" placeholder="మిరప"></label>
-          <label class="field">${esc(T('work_name'))} <input name="name" required placeholder="పత్తి ఏరుడు"></label>
-          <label class="field">${esc(T('rate'))} <input name="rate" type="number" min="0" step="50" value="500" required></label>
-          <label class="field">${esc(T('unit'))} <select name="unit"><option value="day">${esc(T('unit_day'))}</option><option value="acre">${esc(T('unit_acre'))}</option></select></label>
-          <div class="field end-self"><button class="btn primary">${esc(T('add_work'))}</button></div>
+        <div id="workPreview" class="parsed" hidden></div>
+        <form id="addWork" class="work-form">
+          <fieldset>
+            <legend>${esc(T('step_crop'))}</legend>
+            <div class="row gap wrap">
+              <label class="field grow">${esc(T('crop'))} <select name="catId" id="wCat">${cats.map((c) => `<option value="${c.id}">${esc(catNameUI(c))}</option>`).join('')}<option value="__new">${esc(T('new_crop'))}</option></select></label>
+              <label class="field grow" id="newCatField" hidden>${esc(T('new_crop_name'))} <input name="newCat" placeholder="శనగలు"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>${esc(T('step_work'))}</legend>
+            <div class="row gap wrap">
+              <label class="field grow">${esc(T('work_name'))} <input name="name" placeholder="పత్తి ఏరుడు"></label>
+              <label class="field rate-field">${esc(T('rate'))} <input name="rate" type="number" min="0" step="50" value="500"></label>
+              <div class="field"><span>${esc(T('unit'))}</span>
+                <div class="seg unit-seg" role="group"><button type="button" data-u="day" class="on">${esc(T('unit_day'))}</button><button type="button" data-u="acre">${esc(T('unit_acre'))}</button></div>
+                <input type="hidden" name="unit" value="day">
+              </div>
+            </div>
+            <p class="tiny muted" id="cropOnlyHint" hidden>${esc(T('crop_only_hint'))}</p>
+          </fieldset>
+          <div class="row gap end">
+            <button type="button" class="btn ghost" id="wClear">${esc(T('clear'))}</button>
+            <button class="btn primary" id="wSubmit">${esc(T('add_work'))}</button>
+          </div>
         </form>
       </section>
 
@@ -977,14 +995,44 @@
     const form = document.getElementById('addWork');
     const $cat = document.getElementById('wCat');
     const $newCat = document.getElementById('newCatField');
-    $cat.onchange = () => { $newCat.hidden = $cat.value !== '__new'; };
+    const $submit = document.getElementById('wSubmit');
+    const $hint = document.getElementById('cropOnlyHint');
+    const $prev = document.getElementById('workPreview');
+    const setUnit = (u) => { form.unit.value = u; form.querySelectorAll('[data-u]').forEach((b) => b.classList.toggle('on', b.dataset.u === u)); };
+    form.querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => setUnit(b.dataset.u); });
+    const sync = () => {
+      const isNew = $cat.value === '__new';
+      $newCat.hidden = !isNew;
+      $hint.hidden = !isNew;
+      $submit.textContent = isNew && !form.name.value.trim() ? T('add_crop') : T('add_work');
+    };
+    $cat.onchange = sync;
+    form.name.oninput = sync;
+    const showPreview = (heard, p) => {
+      const cropTxt = p.catId ? catNameUI(state.categories.find((c) => c.id === p.catId)) : p.newCat ? '＋ ' + p.newCat : '';
+      const chips = [
+        cropTxt && `<span class="pill">🌾 ${esc(cropTxt)}</span>`,
+        p.name && `<span class="pill">🛠️ ${esc(p.name)}</span>`,
+        p.rate && `<span class="pill ok">₹${p.rate} ${esc(p.unit === 'acre' ? T('unit_acre') : T('unit_day'))}</span>`,
+      ].filter(Boolean).join(' ');
+      $prev.hidden = false;
+      $prev.innerHTML = `<div class="tiny muted">${esc(T('you_said'))}</div><div class="said">“${esc(heard)}”</div><div class="row gap wrap">${chips}</div>`;
+    };
+    const clearForm = () => {
+      form.reset(); setUnit('day'); $prev.hidden = true; $prev.innerHTML = '';
+      document.getElementById('workHeard').textContent = ''; sync();
+    };
+    document.getElementById('wClear').onclick = clearForm;
     const fill = (text) => {
       const p = window.BoloParser.parseWorkSpeech(text, { categories: state.categories });
-      if (p.name) form.name.value = p.name;
+      // each new sentence replaces the previous one completely
+      form.name.value = p.name || '';
       if (p.rate) form.rate.value = p.rate;
-      if (p.unit) form.unit.value = p.unit;
-      if (p.catId) { $cat.value = p.catId; $newCat.hidden = true; }
-      else if (p.newCat) { $cat.value = '__new'; $newCat.hidden = false; form.newCat.value = p.newCat; }
+      setUnit(p.unit || 'day');
+      if (p.catId) { $cat.value = p.catId; form.newCat.value = ''; }
+      else if (p.newCat) { $cat.value = '__new'; form.newCat.value = p.newCat; }
+      sync();
+      showPreview(text, p);
     };
     const $mic = document.getElementById('workMic');
     const $ring = $mic.parentElement;
@@ -993,9 +1041,10 @@
     $mic.onclick = () => {
       if (!Listener.supported()) { toast(T('mic_hint_nomic'), 'warn'); return; }
       if (listener.active) { listener.stop(); return; }
+      $heard.textContent = '';
       const ok = listener.start(speechCode(lang()), {
-        onText: (full, interim) => { const t = (full + ' ' + interim).trim(); $heard.textContent = '“' + t + '”'; fill(t); },
-        onEnd: (full) => { setL(false); if (full) { fill(full); toast(T('check_add')); } },
+        onText: (full, interim) => { $heard.textContent = (full + ' ' + interim).trim(); },
+        onEnd: (full) => { setL(false); $heard.textContent = ''; const t = full.replace(/[,\s]+$/, ''); if (t) { fill(t); toast(T('check_add')); } },
         onError: (e) => { setL(false); if (e !== 'aborted') toast(T('voice_err') + e, 'warn'); },
       });
       if (ok) setL(true);
@@ -1004,12 +1053,20 @@
       ev.preventDefault();
       const ul = UI.uiLang(lang());
       const name = form.name.value.trim();
-      const body = { names: { [ul]: name }, rate: form.rate.value, unit: form.unit.value };
-      if ($cat.value === '__new') body.catNames = { [ul]: form.newCat.value.trim() || name };
-      else body.catId = $cat.value;
+      const isNew = $cat.value === '__new';
+      const cropName = form.newCat.value.trim();
       try {
-        await api('POST', '/api/works', body);
-        toast(T('work_added', name));
+        if (isNew && !name) {
+          if (!cropName) { form.newCat.focus(); return; }
+          await api('POST', '/api/categories', { names: { [ul]: cropName } });
+          toast(T('work_added', cropName));
+        } else {
+          if (!name) { form.name.focus(); return; }
+          const body = { names: { [ul]: name }, rate: form.rate.value, unit: form.unit.value };
+          if (isNew) body.catNames = { [ul]: cropName || name }; else body.catId = $cat.value;
+          await api('POST', '/api/works', body);
+          toast(T('work_added', name));
+        }
         await refresh(); renderRates();
       } catch (e) { toast(e.message, 'warn'); }
     };

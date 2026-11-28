@@ -585,12 +585,17 @@
    * The words before the first number are the work's name; a crop said after it picks the crop
    * (a crop we don't know yet becomes a new crop).
    */
-  const WORK_FILLERS = new Set(['new', 'work', 'kotta', 'kotha', 'kottha', 'pani', 'naya', 'nayi', 'naye', 'kam', 'kaam', 'panta', 'crop', 'fasal', 'rate', 'per', 'prati', 'ki', 'ku', 'ka', 'ke', 'ko', 'lo', 'and', 'in', 'for', 'the', 'a'].map(norm));
+  const WORK_FILLERS = new Set(['new', 'work', 'kotta', 'kotha', 'kottha', 'pani', 'naya', 'nayi', 'naye', 'kam', 'kaam', 'panta', 'crop', 'fasal', 'rate', 'per', 'prati', 'ki', 'ku', 'ka', 'ke', 'ko', 'lo', 'and', 'in', 'for', 'the', 'a',
+    'peru', 'pēru', 'name', 'naam', 'nam', 'add', 'cheyyi', 'cheyandi', 'cherchu', 'jodo', 'jodiye', 'is', 'called'].map(norm));
+  const CROP_WORDS = new Set(['panta', 'crop', 'fasal', 'phasal'].map(norm));
   function parseWorkSpeech(text, opts) {
     opts = opts || {};
     const idx = buildWorkIndex([], opts.categories);
     const toks = mergeNumbers(classify(tokenize(String(text || '')), [], idx));
-    const res = { name: '', rate: null, unit: null, catId: null, newCat: '' };
+    const res = { name: '', rate: null, unit: null, catId: null, newCat: '', cropOnly: false };
+    // "కొత్త పంట (పేరు) శనగలు" / "new crop chickpea" → add a crop, no work
+    const firstKeys = toks.filter((t) => t.kind !== 'sep').slice(0, 3).map((t) => t.key || wordKey(t.raw));
+    const cropIntent = firstKeys.some((k) => CROP_WORDS.has(k));
     const nameParts = [], after = [];
     let seenNum = false;
     for (const t of toks) {
@@ -611,6 +616,13 @@
     else if (after.length) res.newCat = after.map((t) => t.raw).join(' ');
     else if (cropInName) res.catId = cropInName.workRef;
     if (!res.unit && res.rate) res.unit = 'day';
+    if (cropIntent && !res.rate && !res.unit) {
+      res.cropOnly = true;
+      const known = nameParts.find((t) => t.kind === 'crop');
+      if (known) { res.catId = known.workRef; res.newCat = ''; }
+      else { res.newCat = res.name; res.catId = null; }
+      res.name = '';
+    }
     return res;
   }
 
