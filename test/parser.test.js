@@ -190,3 +190,10 @@ test('Read-back groups workers with the same day into one line', () => {
   ]);
   assert.deepStrictEqual(lines.slice(1, -1), ['Raju, Suresh: Daily wage, full day.', 'Mallesh: Harrowing, 3 acres.']);
 });
+
+test('"మూడెకరాలు" (three acres as one word) is 3 acres', () => {
+  const { defaultWorks } = require('../server/store.js');
+  const { works, categories } = defaultWorks();
+  const FW = [{ id: 'm', name: 'Mallesh', aliases: ['మల్లేష్'], workId: 'k_guntuka' }];
+  assert.strictEqual(P.parse('మల్లేష్ మూడెకరాలు గుంటుక కొట్టుడు', FW, { works, categories }).items[0].acres, 3);
+});

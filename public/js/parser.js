@@ -345,6 +345,17 @@
         if (NUM_UNITS_N.has(base)) { t.kind = 'num'; t.value = NUM_UNITS_N.get(base) + 0.5; continue; }
         if (KWN.acre.prefix.some((p) => base.startsWith(p))) { t.kind = 'acre'; t.plusHalf = true; continue; }
       }
+      // "మూడెకరాలు" (three-acres as one word) → 3 acres
+      if (KWN.acre.prefix.some((ap) => key.includes(ap))) {
+        let hit = null;
+        for (const [u, uv] of NUM_UNITS_N) {
+          for (const stem of [u, u.slice(0, -1)]) {
+            if (stem.length >= 2 && key.startsWith(stem) && KWN.acre.prefix.some((ap) => key.slice(stem.length).startsWith(ap))) { hit = uv; break; }
+          }
+          if (hit) break;
+        }
+        if (hit) { t.kind = 'num'; t.value = hit; t.acreJoined = true; continue; }
+      }
       const wk = workIndex && workIndex.length ? matchWork(key, workIndex) : null;
       if (wk && wk.score >= 0.9) { t.kind = wk.kind; t.workRef = wk.id; continue; }
       // Keywords before names, so "aaya" never matches a worker called Aaya by accident... unless exact
@@ -368,6 +379,7 @@
     let i = 0;
     while (i < tokens.length) {
       const t = tokens[i];
+      if (t.acreJoined) { out.push(t); i++; continue; }
       if (t.kind === 'num' || t.kind === 'numword' || t.kind === 'mult') {
         let total = 0, current = 0, j = i, raw = [];
         while (j < tokens.length && ['num', 'numword', 'mult'].includes(tokens[j].kind)) {
@@ -519,6 +531,7 @@
       if (t.kind === 'num') {
         if (t.cancelled) continue;
         const next = tokens[i + 1];
+        if (t.acreJoined) { attrs.acres = t.value; attrs.any = true; continue; }
         if (next && next.kind === 'acre') { attrs.acres = t.value + (next.plusHalf ? 0.5 : 0); attrs.any = true; i++; snippet.push(next.raw); continue; }
         // "500 kaadu" / "500 nahi" → cancelled
         if (next && next.kind === 'neg' && !(tokens[i + 2] && ['present', 'days'].includes(tokens[i + 2].kind))) { attrs.fix = true; i++; continue; }
