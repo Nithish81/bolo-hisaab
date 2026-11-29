@@ -13,7 +13,7 @@ In India, daily-wage accounts often live in one person's memory or a notebook no
 ## Run it (one command)
 
 ```bash
-git clone https://github.com/<your-username>/bolo-hisaab.git
+git clone https://github.com/Nithish81/bolo-hisaab.git
 cd bolo-hisaab
 docker compose up --build
 ```
