@@ -452,6 +452,8 @@
     const l = UI.uiLang(lang());
     if (auto && !hasVoice(l) && !state.ai.tts.enabled) return; // stay quiet when no voice; the button still explains
     const btn = document.getElementById('hearBack');
+    // tapping the button while it talks stops it
+    if (!auto && btn && btn.classList.contains('speaking')) { stopSpeaking(); btn.classList.remove('speaking'); return; }
     if (btn) btn.classList.add('speaking');
     const res = await speak(readBackLines().join(' '), l, { useServer: state.ai.tts.enabled });
     const b2 = document.getElementById('hearBack');

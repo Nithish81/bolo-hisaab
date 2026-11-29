@@ -180,3 +180,13 @@ test('"No, …" at the start of a correction is not "absent"', () => {
   const e = P.parse('Ramesh came, no, Ramesh half day', W);
   assert.strictEqual(get(e, 'r').work, 0.5);
 });
+
+test('Read-back groups workers with the same day into one line', () => {
+  const UI = require('../public/js/ui-text.js');
+  const lines = UI.readBack('en', [
+    { name: 'Raju', work: 1, workName: 'Daily wage' },
+    { name: 'Suresh', work: 1, workName: 'Daily wage' },
+    { name: 'Mallesh', work: 1, acres: 3, workName: 'Harrowing' },
+  ]);
+  assert.deepStrictEqual(lines.slice(1, -1), ['Raju, Suresh: Daily wage, full day.', 'Mallesh: Harrowing, 3 acres.']);
+});

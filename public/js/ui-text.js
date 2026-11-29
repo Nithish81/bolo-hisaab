@@ -252,7 +252,9 @@
   function readBack(lang, items) {
     const r = RB[uiLang(lang)];
     if (!items.length) return [r.none];
-    const lines = [r.start];
+    // Workers with exactly the same day are read together in one line:
+    // "Raju, Suresh, Murugan: daily wage, full day." — short, even when "everyone came".
+    const groups = new Map();
     for (const it of items) {
       const parts = [];
       if (it.workName && it.work !== 0) parts.push(it.workName);
@@ -263,8 +265,13 @@
       else if (it.work > 1) parts.push(r.days(it.work));
       if (it.advance) parts.push(r.adv(it.advance));
       if (it.payment) parts.push(r.pay(it.payment));
-      if (parts.length) lines.push(`${it.name}: ${parts.join(', ')}.`);
+      if (!parts.length) continue;
+      const key = parts.join(', ');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(it.name);
     }
+    const lines = [r.start];
+    for (const [key, names] of groups) lines.push(`${names.join(', ')}: ${key}.`);
     lines.push(r.end);
     return lines;
   }
