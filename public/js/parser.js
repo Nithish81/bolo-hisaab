@@ -500,6 +500,9 @@
           if (t.key === norm('not')) nextNum.cancelled = true;
           attrs.fix = true; continue;
         }
+        // "నహీ / kaadu / no" with no worker named yet in this clause = "no, I mean…" (a correction),
+        // not "didn't come": "కాదు, రమేష్ కి 200 అడ్వాన్స్"
+        if (!group.length && !groupAll) { attrs.fix = true; continue; }
         attrs.absent = true; attrs.any = true; continue;
       }
       if (t.kind === 'fix') { attrs.fix = true; continue; }

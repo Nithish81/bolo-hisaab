@@ -170,3 +170,13 @@ test('Farm: add a work type by voice', () => {
   const m = P.parseWorkSpeech('కొత్త పని: మిరప కోత, ఎకరానికి 3000, మిరప', { categories });
   assert.strictEqual(m.name, 'మిరప కోత'); assert.strictEqual(m.unit, 'acre'); assert.strictEqual(m.rate, 3000); assert.strictEqual(m.newCat, 'మిరప');
 });
+
+test('"No, …" at the start of a correction is not "absent"', () => {
+  const r = P.parse('రమేష్ కి 500 అడ్వాన్స్ ఇచ్చాను, కాదు, రమేష్ కి 200 అడ్వాన్స్', W);
+  assert.strictEqual(get(r, 'r').advance, 200);
+  assert.notStrictEqual(get(r, 'r').work, 0);
+  const h = P.parse('Raju nahi aaya', W);
+  assert.strictEqual(get(h, 'j').work, 0);
+  const e = P.parse('Ramesh came, no, Ramesh half day', W);
+  assert.strictEqual(get(e, 'r').work, 0.5);
+});
