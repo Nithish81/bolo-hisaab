@@ -3,7 +3,7 @@ services:
     build: .
     image: bolo-hisaab:latest
     ports:
-      - "3000:3000"
+      - "${PORT:-3000}:3000"   # change the left side with PORT=3001 if 3000 is busy
     environment:
       # All optional. The app starts and works fully without any of these.
       - LLM_API_KEY=${LLM_API_KEY:-}

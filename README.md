@@ -18,7 +18,9 @@ cd bolo-hisaab
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. The app starts with 5 demo workers and 3 days of history.
+Open **http://localhost:3000**. The app starts with 6 demo workers and 3 days of history.
+
+- **Port 3000 already in use?** Run `PORT=3001 docker compose up --build` and open http://localhost:3001.
 
 - **No keys, no `.env` needed.** Everything works out of the box.
 - **Voice input** needs **Chrome or Edge**, and the microphone works on `http://localhost`. In other browsers, type or use **Try an example**.
