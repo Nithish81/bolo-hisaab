@@ -1395,7 +1395,9 @@
         <button class="btn ghost" data-other="${w.id}" aria-expanded="${open}">${esc(bal > 0 ? T('other_amt') : bal < 0 ? T('give_more') : T('give_adv'))}</button>
       </div>
       ${open ? `<form class="pay-other" data-form="${w.id}">
-        <label class="field">${esc(T('amount'))} <span class="rupee-in">₹<input name="amount" type="number" inputmode="numeric" min="1" step="1" value="${suggest}" required></span></label>
+        <label class="field">${esc(T('amount'))}
+          <span class="amt-row"><span class="rupee-in">₹<input name="amount" type="number" inputmode="numeric" min="1" step="1" value="${suggest}" required></span>
+          <button type="button" class="row-mic" data-amtmic="${w.id}" data-pick="pay" title="${esc(T('row_mic'))}" aria-label="${esc(T('row_mic'))}">🎙️</button></span></label>
         <label class="chk"><input type="checkbox" name="bonus" class="no-speak"> ${esc(T('is_bonus'))}</label>
         <div class="tiny over-text" data-over></div>
         <button class="btn primary">💸 ${esc(T('pay_full', rupees(suggest)))}</button>
@@ -1463,7 +1465,7 @@
     });
     $app.querySelectorAll('[data-form]').forEach((f) => {
       const w = workerById(f.dataset.form);
-      const btn = f.querySelector('button');
+      const btn = f.querySelector('button.btn.primary');
       const over = f.querySelector('[data-over]');
       const sync = () => {
         const a = Math.round(Number(f.amount.value) || 0);
@@ -1472,6 +1474,17 @@
         over.textContent = op ? '⚠️ ' + op.screen : '';
       };
       f.amount.oninput = sync; f.bonus.onchange = sync; sync();
+      // 🎙️ next to the amount: say "పన్నెండు వందలు" / "మొత్తం" / "500 బోనస్" — fills the box, you still tap Pay
+      f.querySelector('[data-amtmic]').onclick = (ev) => rowListen(ev.currentTarget, (text) => {
+        const x = window.BoloParser.parsePayments(w.name + ' ' + text, [w]).items[0];
+        if (!x) return;
+        if (x.amount != null) f.amount.value = x.amount;
+        else if (x.full && w.balance > 0) f.amount.value = w.balance;
+        if (x.bonus) f.bonus.checked = true;
+        sync();
+        const it = { workerId: w.id, amount: Math.round(Number(f.amount.value) || 0), bonus: f.bonus.checked };
+        speak(payLines([it]).join(' '), UI.uiLang(lang()), { useServer: state.ai.tts.enabled });
+      });
       f.onsubmit = (ev) => {
         ev.preventDefault();
         const a = Math.round(Number(f.amount.value) || 0);
