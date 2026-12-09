@@ -1,7 +1,7 @@
 /*
  * Bolo Hisaab — web app (employer screens + worker receipt page).
  * Plain JavaScript, no build step. Hash routes:
- *   #/today  #/workers  #/worker/:id  #/days  #/settings  #/r/:token (worker receipt)
+ *   #/today  #/talk  #/pay  #/workers  #/worker/:id  #/days  #/settings  #/r/:token (worker receipt)
  *
  * The employer's language (Settings or the 🗣️ chip) drives voice input, every
  * label on screen (Telugu / Hindi / English) and the spoken read-back.
@@ -41,14 +41,25 @@
   async function refresh() { state = await api('GET', '/api/state'); return state; }
 
   let toastTimer = null;
-  function toast(msg, kind) {
+  // toast(msg, kind, {label, run}) — with an action it stays longer (e.g. Undo)
+  function toast(msg, kind, action) {
     const el = document.getElementById('toast');
-    el.textContent = msg;
+    el.innerHTML = '';
+    const span = document.createElement('span'); span.textContent = msg; el.appendChild(span);
+    if (action) {
+      const b = document.createElement('button');
+      b.className = 'toast-act'; b.textContent = action.label;
+      b.onclick = () => { el.hidden = true; clearTimeout(toastTimer); action.run(); };
+      el.appendChild(b);
+    }
     el.className = 'toast ' + (kind || '');
     el.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
+    toastTimer = setTimeout(() => { el.hidden = true; }, action ? 8000 : 4200);
   }
+
+  // a short buzz on phones that support it (mic, save, paid)
+  const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p || 15); } catch (e) { /* ignore */ } };
 
   function voiceFail(res) {
     if (!res || res.ok) return;
@@ -117,6 +128,8 @@
   function applyChrome() {
     document.documentElement.lang = UI.uiLang(lang());
     document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = T(el.dataset.t); });
+    const gear = document.getElementById('gear');
+    if (gear) { gear.title = T('nav_settings'); gear.setAttribute('aria-label', T('nav_settings')); }
   }
 
   async function setLanguage(code) {
@@ -134,6 +147,7 @@
     else if (currentRoute === 'days') renderDays();
     else if (currentRoute === 'settings') renderSettings();
     else if (currentRoute === 'talk') renderTalk();
+    else if (currentRoute === 'pay') renderPayday();
     else router();
   }
 
@@ -206,6 +220,7 @@
     if (!ind) { ind = document.createElement('span'); ind.className = 'tab-ind'; tabs.appendChild(ind); }
     let activeEl = null;
     tabs.querySelectorAll('a').forEach((a) => { const on = a.dataset.tab === name; a.classList.toggle('active', on); if (on) activeEl = a; });
+    ind.style.opacity = activeEl ? 1 : 0;
     moveIndicator(activeEl);
   }
   function moveIndicator(a) {
@@ -250,8 +265,10 @@
       if (page === 'r') return renderReceipt(arg);
       await refresh();
       applyChrome();
-      currentRoute = page === 'worker' ? 'worker:' + arg : (['workers', 'days', 'settings', 'talk'].includes(page) ? page : 'today');
+      currentRoute = page === 'worker' ? 'worker:' + arg : (['workers', 'days', 'settings', 'talk', 'pay'].includes(page) ? page : 'today');
+      document.body.classList.toggle('on-settings', page === 'settings');
       if (page === 'talk') { setTab('talk'); return renderTalk(); }
+      if (page === 'pay') { setTab('pay'); return renderPayday(); }
       if (page === 'workers') { setTab('workers'); return renderWorkers(); }
       if (page === 'worker') { setTab('workers'); return renderWorker(arg); }
       if (page === 'days') { setTab('days'); return renderDays(); }
@@ -1205,8 +1222,8 @@
           <thead><tr><th>${esc(T('date'))}</th><th>${esc(T('what'))}</th><th class="num">${esc(T('amount'))}</th></tr></thead>
           <tbody>${Object.keys(byDate).map((date) => byDate[date].map((e) => `
             <tr class="${e.voided ? 'voided' : ''}"><td>${esc(uiDate(date))}</td>
-              <td>${esc(e.type === 'work' ? (e.acres ? `${workNameUI(workById(e.workId))} · ${e.acres} ${T('acres_unit')}` : workLabel(e.units) + (e.workId ? ' · ' + workNameUI(workById(e.workId)) : '')) : e.type === 'advance' ? T('advance') : T('payment'))}</td>
-              <td class="num ${e.type === 'work' ? 'pos' : 'neg'}">${e.type === 'work' ? '+' : '−'}${rupees(e.amount)}</td></tr>`).join('')).join('') || `<tr><td colspan="3" class="muted">${esc(T('nothing'))}</td></tr>`}
+              <td>${esc(e.type === 'work' ? (e.acres ? `${workNameUI(workById(e.workId))} · ${e.acres} ${T('acres_unit')}` : workLabel(e.units) + (e.workId ? ' · ' + workNameUI(workById(e.workId)) : '')) : e.type === 'advance' ? T('advance') : e.type === 'bonus' ? '🎁 ' + T('bonus_l') : T('payment'))}</td>
+              <td class="num ${e.type === 'work' ? 'pos' : e.type === 'bonus' ? '' : 'neg'}">${e.type === 'work' ? '+' : e.type === 'bonus' ? '' : '−'}${rupees(e.amount)}</td></tr>`).join('')).join('') || `<tr><td colspan="3" class="muted">${esc(T('nothing'))}</td></tr>`}
           </tbody>
         </table></div>
       </section>
@@ -1247,6 +1264,280 @@
         toast(T('saved_t')); await refresh(); renderWorker(id);
       } catch (e) { toast(e.message, 'warn'); }
     };
+  }
+
+  // ======================================================================
+  // PAYDAY — Earned − Paid = Balance. Pay anyone, any amount, any day.
+  // ======================================================================
+  const pay = { draft: null, paid: null, open: null };
+
+  function paySplit() {
+    const ws = state.workers.filter((w) => w.active !== false || w.balance !== 0);
+    return {
+      owed: ws.filter((w) => w.balance > 0).sort((a, b) => b.balance - a.balance),
+      adv: ws.filter((w) => w.balance < 0).sort((a, b) => a.balance - b.balance),
+      even: ws.filter((w) => w.balance === 0),
+    };
+  }
+
+  function payRow(w, i) {
+    const bal = w.balance;
+    const open = pay.open === w.id;
+    const suggest = bal > 0 ? bal : (w.wage || 500);
+    return `<div class="pay-row stagger ${open ? 'open' : ''}" style="--i:${i}" data-w="${w.id}">
+      <div class="row gap">
+        ${avatar(w.name)}
+        <a class="grow plain" href="#/worker/${w.id}"><strong>${esc(w.name)}</strong>
+          <div class="tiny muted">${esc(langLabel(w.lang))} · ${esc(w.lastPaid ? T('last_paid', uiDate(w.lastPaid)) : T('never_paid'))}</div></a>
+        <div class="pay-amt ${bal < 0 ? 'neg' : bal === 0 ? 'zero' : ''}">${rupees(Math.abs(bal))}<small>${esc(bal > 0 ? T('due_worker') : bal < 0 ? T('adv_cover', '').trim() : T('settled'))}</small></div>
+      </div>
+      <div class="pay-actions">
+        ${bal > 0 ? `<button class="btn primary" data-full="${w.id}">✓ ${esc(T('pay_full', rupees(bal)))}</button>` : ''}
+        <button class="btn ghost" data-other="${w.id}" aria-expanded="${open}">${esc(bal > 0 ? T('other_amt') : bal < 0 ? T('give_more') : T('give_adv'))}</button>
+      </div>
+      ${open ? `<form class="pay-other" data-form="${w.id}">
+        <label class="field">${esc(T('amount'))} <span class="rupee-in">₹<input name="amount" type="number" inputmode="numeric" min="1" step="1" value="${suggest}" required></span></label>
+        <label class="chk"><input type="checkbox" name="bonus" class="no-speak"> ${esc(T('is_bonus'))}</label>
+        <div class="tiny warn-text" data-over></div>
+        <button class="btn primary">💸 ${esc(T('pay_full', rupees(suggest)))}</button>
+      </form>` : ''}
+    </div>`;
+  }
+
+  function renderPayday() {
+    const { owed, adv, even } = paySplit();
+    const totalOwed = owed.reduce((s, w) => s + w.balance, 0);
+    const totalAdv = adv.reduce((s, w) => s - w.balance, 0);
+    const micOk = Listener.supported();
+    $app.innerHTML = `
+      <section class="today-head">
+        <div><h1>${esc(T('pay_title'))}</h1></div>
+        <button class="btn small ghost" id="paySay">${esc(T('read_aloud'))}</button>
+      </section>
+      <p class="muted tiny pay-sub">${esc(T('pay_sub'))}</p>
+
+      <section class="card pay-hero">
+        <div class="pay-total">
+          <div class="tiny">${esc(T('owed_total'))}</div>
+          <div class="huge">${rupees(totalOwed)}</div>
+          <div class="muted">${esc(T('owed_people', owed.length))}</div>
+          ${totalAdv ? `<span class="pill wait">${esc(T('adv_out', rupees(totalAdv)))}</span>` : ''}
+        </div>
+        <div class="pay-voice">
+          <div class="mic-ring small"><span class="wave-ring"></span><span class="wave-ring"></span>
+            <button id="payMic" class="mic small-mic ${micOk ? '' : 'disabled'}" aria-label="${esc(T('pay_say'))}"><svg class="mic-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/></svg></button>
+          </div>
+          <div class="grow">
+            <strong>${esc(T('pay_say'))}</strong>
+            <div class="tiny muted">${esc(T('pay_eg'))}</div>
+            <div id="payHeard" class="interim"></div>
+            <form id="payType" class="pay-type"><input name="t" class="no-speak" placeholder="${esc(T('pay_type'))}" autocomplete="off"><button id="payTypeGo" class="btn small" aria-label="${esc(T('understand'))}">→</button></form>
+          </div>
+        </div>
+      </section>
+
+      <section id="payReview"></section>
+
+      <section class="card">
+        <div class="row between wrap"><h2>${esc(T('to_pay'))}</h2><span class="tiny muted">${esc(T('most_first'))}</span></div>
+        <div class="pay-list">${owed.map(payRow).join('') || `<p class="muted">✓ ${esc(T('pay_none'))}</p>`}</div>
+      </section>
+      ${adv.length ? `<section class="card"><h2>${esc(T('adv_section'))}</h2><div class="pay-list">${adv.map(payRow).join('')}</div></section>` : ''}
+      ${even.length ? `<details class="card settled-box" ${even.some((w) => w.id === pay.open) ? 'open' : ''}><summary><h2>${esc(T('settled_section', even.length))}</h2></summary><div class="pay-list">${even.map(payRow).join('')}</div></details>` : ''}`;
+
+    if (pay.draft) renderPayDraft();
+    else if (pay.paid) renderPaid();
+
+    document.getElementById('paySay').onclick = (ev) => sayPaySummary(ev.currentTarget);
+
+    // one tap: pay the full balance (Undo is in the toast)
+    $app.querySelectorAll('[data-full]').forEach((b) => {
+      b.onclick = () => { const w = workerById(b.dataset.full); if (w) payNow([{ workerId: w.id, amount: w.balance }], null, b); };
+    });
+    $app.querySelectorAll('[data-other]').forEach((b) => {
+      b.onclick = () => {
+        pay.open = pay.open === b.dataset.other ? null : b.dataset.other;
+        renderPayday();
+        const f = $app.querySelector(`[data-form="${pay.open}"]`);
+        if (f) { f.amount.focus(); f.amount.select(); }
+      };
+    });
+    $app.querySelectorAll('[data-form]').forEach((f) => {
+      const w = workerById(f.dataset.form);
+      const btn = f.querySelector('button');
+      const over = f.querySelector('[data-over]');
+      const sync = () => {
+        const a = Math.round(Number(f.amount.value) || 0);
+        btn.textContent = '💸 ' + T('pay_full', rupees(a));
+        over.textContent = !f.bonus.checked && w.balance > 0 && a > w.balance ? T('more_than_due', rupees(a - w.balance)) : '';
+      };
+      f.amount.oninput = sync; f.bonus.onchange = sync; sync();
+      f.onsubmit = (ev) => {
+        ev.preventDefault();
+        const a = Math.round(Number(f.amount.value) || 0);
+        if (a <= 0) return;
+        payNow([{ workerId: w.id, amount: a, bonus: f.bonus.checked }], null, btn);
+      };
+    });
+
+    // speak who you paid
+    const $mic = document.getElementById('payMic');
+    const $ring = $mic.parentElement;
+    const $heard = document.getElementById('payHeard');
+    const setListening = (on) => { if ($mic.classList.contains('listening') !== on) { chime(on); buzz(); } $mic.classList.toggle('listening', on); $ring.classList.toggle('listening', on); };
+    $mic.onclick = () => {
+      if (!micOk) { toast(T('mic_hint_nomic'), 'warn'); return; }
+      if (listener.active) { listener.stop(); return; }
+      stopSpeaking();
+      const ok = listener.start(speechCode(lang()), {
+        onText: (full, interim) => { $heard.textContent = '“' + (full + ' ' + interim).trim() + '”'; },
+        onEnd: (full) => { setListening(false); if (full) understandPay(full); },
+        onError: (e) => { setListening(false); if (e === 'not-allowed') toast(T('mic_blocked'), 'warn'); else if (e === 'no-speech') toast(T('no_speech'), 'warn'); else if (e !== 'aborted') toast(T('voice_err') + e, 'warn'); },
+      });
+      if (ok) { setListening(true); $heard.textContent = T('listening'); }
+    };
+    const $type = document.getElementById('payType');
+    $type.onsubmit = (ev) => { ev.preventDefault(); const t = $type.t.value.trim(); if (t) understandPay(t); };
+  }
+
+  function understandPay(text) {
+    const r = window.BoloParser.parsePayments(text, state.workers);
+    const items = r.items.map((it) => ({ workerId: it.workerId, amount: it.amount, full: it.full, bonus: it.bonus }));
+    if (r.all) {
+      for (const w of paySplit().owed) if (!items.some((x) => x.workerId === w.id)) items.push({ workerId: w.id, amount: r.all.amount, full: r.all.amount == null, bonus: r.all.bonus });
+    }
+    for (const it of items) {
+      const w = workerById(it.workerId);
+      if (it.amount == null) it.amount = Math.max(0, w ? w.balance : 0);
+    }
+    if (!items.length) { toast(T('pay_heard_none'), 'warn'); return; }
+    pay.draft = { transcript: text, items, unknown: r.unmatched };
+    pay.paid = null;
+    renderPayday();
+    const rv = document.getElementById('payReview');
+    if (rv) rv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    readBackPay(true);
+  }
+
+  const draftTotal = () => pay.draft.items.reduce((s, it) => s + (Math.round(Number(it.amount)) || 0), 0);
+
+  function renderPayDraft() {
+    const d = pay.draft;
+    const $r = document.getElementById('payReview');
+    $r.innerHTML = `<div class="card review pay-draft card-in">
+      <h2>${esc(T('pay_check'))}</h2>
+      <div class="quote">“${esc(d.transcript)}”</div>
+      ${d.items.map((it, i) => {
+        const w = workerById(it.workerId) || { name: '?', balance: 0 };
+        return `<div class="pay-line" data-i="${i}">
+          ${avatar(w.name)}
+          <div class="grow"><strong>${esc(w.name)}</strong>
+            <div class="tiny muted">${esc(w.balance >= 0 ? T('due_worker') : T('adv_cover', '').trim())} ${rupees(Math.abs(w.balance))}</div>
+          </div>
+          <span class="rupee-in">₹<input type="number" inputmode="numeric" min="0" value="${it.amount || ''}" data-amt aria-label="${esc(T('amount'))}"></span>
+          <button class="icon-btn" data-rm aria-label="${esc(T('remove'))}" title="${esc(T('remove'))}">✕</button>
+          <div class="pay-opt">
+            ${it.full ? `<span class="pill ok">✓ ${esc(T('full_tag'))}</span>` : ''}
+            <label class="chk tiny" title="${esc(T('is_bonus'))}"><input type="checkbox" class="no-speak" data-bonus ${it.bonus ? 'checked' : ''}> 🎁 ${esc(T('bonus_l'))}</label>
+            <span class="tiny warn-text" data-over></span>
+          </div>
+        </div>`;
+      }).join('')}
+      ${d.unknown.map((u) => `<div class="notice warn tiny">${esc(T('not_known', u))} <a href="#/workers">${esc(T('add'))}</a></div>`).join('')}
+      <div class="row gap wrap end pay-go-row">
+        <button class="btn ghost" id="payBack">${esc(T('hear_back'))}</button>
+        <button class="btn ghost" id="payDiscard">${esc(T('discard'))}</button>
+        <button class="btn primary big" id="payGo"></button>
+      </div>
+    </div>`;
+    const $go = document.getElementById('payGo');
+    const sync = () => {
+      const total = draftTotal();
+      $go.textContent = T('pay_go', rupees(total));
+      $go.disabled = !d.items.length || d.items.some((it) => !(Number(it.amount) > 0));
+      $r.querySelectorAll('.pay-line').forEach((row) => {
+        const it = d.items[Number(row.dataset.i)];
+        const w = workerById(it.workerId) || { balance: 0 };
+        const amtIn = row.querySelector('[data-amt]');
+        amtIn.classList.toggle('need', !(Number(it.amount) > 0));
+        row.querySelector('[data-over]').textContent = !(Number(it.amount) > 0) ? T('enter_amt')
+          : !it.bonus && w.balance > 0 && it.amount > w.balance ? T('more_than_due', rupees(it.amount - w.balance)) : '';
+      });
+    };
+    $r.querySelectorAll('.pay-line').forEach((row) => {
+      const it = d.items[Number(row.dataset.i)];
+      row.querySelector('[data-amt]').oninput = (ev) => { it.amount = Math.round(Number(ev.target.value) || 0); if (it.full) { it.full = false; const pill = row.querySelector('.pay-opt .pill'); if (pill) pill.remove(); } sync(); };
+      row.querySelector('[data-bonus]').onchange = (ev) => { it.bonus = ev.target.checked; sync(); };
+      row.querySelector('[data-rm]').onclick = () => { d.items.splice(Number(row.dataset.i), 1); if (!d.items.length) pay.draft = null; renderPayday(); };
+    });
+    document.getElementById('payBack').onclick = () => readBackPay(false);
+    document.getElementById('payDiscard').onclick = () => { stopSpeaking(); pay.draft = null; renderPayday(); };
+    $go.onclick = () => payNow(d.items.map((it) => ({ workerId: it.workerId, amount: it.amount, bonus: it.bonus })), d.transcript, $go);
+    sync();
+  }
+
+  function renderPaid() {
+    const $r = document.getElementById('payReview');
+    $r.innerHTML = `<div class="card saved card-in">
+      <h2 class="row gap">${pay.paid.fresh ? CHECK_SVG : '✅'} ${esc(T('paid_done'))}</h2>
+      <div class="receipt-list">${pay.paid.receipts.map((r, i) => receiptRow(r, pay.paid.fresh ? i : -1)).join('')}</div>
+    </div>`;
+    pay.paid.fresh = false;
+    wireReceiptRows($r);
+  }
+
+  async function payNow(items, transcript, btn) {
+    items = items.filter((it) => Number(it.amount) > 0);
+    if (!items.length) return;
+    if (btn) btn.disabled = true;
+    stopSpeaking();
+    const l = UI.uiLang(lang());
+    const tx = transcript || T('pay_tx', items.map((it) => `${(workerById(it.workerId) || {}).name} ${rupees(it.amount)}${it.bonus ? ' (' + T('bonus_l') + ')' : ''}`).join(', '));
+    try {
+      const out = await api('POST', '/api/pay', { date: today(), transcript: tx, lang: speechCode(l), items });
+      buzz([20, 60, 30]);
+      const total = items.reduce((s, it) => s + Math.round(Number(it.amount)), 0);
+      pay.draft = null; pay.open = null;
+      pay.paid = { receipts: out.receipts, dayId: out.day.id, fresh: true };
+      await refresh();
+      renderPayday();
+      const dayId = out.day.id;
+      toast(T('paid_toast', rupees(total)), 'ok', {
+        label: T('undo'),
+        run: async () => {
+          await api('POST', '/api/days/' + dayId + '/void');
+          buzz(10);
+          if (pay.paid && pay.paid.dayId === dayId) pay.paid = null;
+          await refresh(); if (currentRoute === 'pay') renderPayday();
+          toast(T('undone'));
+        },
+      });
+    } catch (e) { if (btn) btn.disabled = false; toast(e.message, 'warn'); }
+  }
+
+  async function readBackPay(auto) {
+    if (!pay.draft) return;
+    const l = UI.uiLang(lang());
+    if (auto && !hasVoice(l) && !state.ai.tts.enabled) return;
+    const lines = [T('rb_pay_start')].concat(pay.draft.items.map((it) => T('rb_pay_line', nameIn(workerById(it.workerId), l), I18N.fmtAmt(it.amount || 0)) + (it.bonus ? ', ' + T('bonus_l') : '') + '.'), [T('rb_pay_end')]);
+    const res = await speak(lines.join(' '), l, { useServer: state.ai.tts.enabled });
+    if (!auto) voiceFail(res);
+  }
+
+  async function sayPaySummary(btn) {
+    if (btn.classList.contains('speaking')) { stopSpeaking(); btn.classList.remove('speaking'); return; }
+    const l = UI.uiLang(lang());
+    const { owed, adv } = paySplit();
+    const totalOwed = owed.reduce((s, w) => s + w.balance, 0);
+    const totalAdv = adv.reduce((s, w) => s - w.balance, 0);
+    const lines = [];
+    if (!owed.length && !adv.length) lines.push(T('sum_none'));
+    if (owed.length) { lines.push(T('sum_say', I18N.fmtAmt(totalOwed), owed.length)); lines.push(T('sum_top', nameIn(owed[0], l), I18N.fmtAmt(owed[0].balance))); }
+    if (totalAdv) lines.push(T('sum_adv', I18N.fmtAmt(totalAdv)));
+    btn.classList.add('speaking');
+    const res = await speak(lines.join(' '), l, { useServer: state.ai.tts.enabled });
+    btn.classList.remove('speaking');
+    voiceFail(res);
   }
 
   // ======================================================================

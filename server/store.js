@@ -138,15 +138,17 @@ class Store {
 
   // ----- ledger -----
   balance(workerId, uptoCreatedAt) {
-    let earned = 0, advances = 0, paid = 0, days = 0;
+    let earned = 0, advances = 0, paid = 0, days = 0, bonus = 0, lastPaid = null;
     for (const e of this.data.entries) {
       if (e.workerId !== workerId || e.voided) continue;
       if (uptoCreatedAt && e.createdAt > uptoCreatedAt) continue;
       if (e.type === 'work') { earned += e.amount; days += e.acres ? (e.units || 1) : e.units; }
       else if (e.type === 'advance') advances += e.amount;
       else if (e.type === 'payment') paid += e.amount;
+      else if (e.type === 'bonus') bonus += e.amount;   // a gift on top of wages: doesn't reduce what is owed
+      if ((e.type === 'payment' || e.type === 'advance') && (!lastPaid || e.date > lastPaid)) lastPaid = e.date;
     }
-    return { earned, advances, paid, days, balance: earned - advances - paid };
+    return { earned, advances, paid, days, bonus, lastPaid, balance: earned - advances - paid };
   }
 
   /**
@@ -175,6 +177,8 @@ class Store {
       if (adv) entries.push(this._entry(w.id, date, 'advance', 0, adv, day.id, now));
       const pay = Math.max(0, Number(it.payment) || 0);
       if (pay) entries.push(this._entry(w.id, date, 'payment', 0, pay, day.id, now));
+      const bonus = Math.max(0, Number(it.bonus) || 0);
+      if (bonus) entries.push(this._entry(w.id, date, 'bonus', 0, bonus, day.id, now));
       if (!entries.length) continue;
       const r = this._receipt(w, date, entries, now);
       receipts.push(r);

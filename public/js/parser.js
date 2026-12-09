@@ -133,7 +133,7 @@
   // ---------- 3. Keyword lists (written naturally, normalised at load) ----------
   const KW = {
     all: { exact: ['all', 'sab', 'sabhi', 'sare', 'saare', 'sagle', 'sagale', 'sabai', 'sobai'],
-      prefix: ['everyone', 'everybody', 'andaru', 'andaroo', 'ellar', 'ellaar', 'migata', 'mittavaru'] },
+      prefix: ['everyone', 'everybody', 'andaru', 'andaroo', 'andari', 'ellar', 'ellaar', 'migata', 'mittavaru'] },
     half: { exact: ['aadha', 'aadhe', 'aadhi', 'adha', 'ara', 'arai', 'ardha', 'ardhe', 'ardho', 'ardhek', 'ardhak'],
       prefix: ['half', 'sagam', 'sagan', 'sagaa'] },
     full: { exact: ['full', 'poora', 'pura', 'poore', 'pure', 'puri', 'purna', 'poorna', 'purti', 'poorti', 'puroo', 'puro', 'muzhu', 'pooru'],
@@ -575,6 +575,85 @@
   }
 
   /**
+   * Payday: "రాజుకి 1000 ఇచ్చాను, లక్ష్మికి మొత్తం" / "Raju 1000, Lakshmi full, Suresh 500 bonus"
+   * → { items: [{workerId, name, amount|null, full, bonus}], all, unmatched }
+   * amount null + full → pay the whole balance (the screen knows the balance).
+   * The last amount said for a worker wins ("Raju 1000, not 1000, 800").
+   */
+  const FULLPAY = ['full', 'total', 'balance', 'whole', 'everything', 'motham', 'mottam', 'మొత్తం', 'మొత్తము', 'పూర్తిగా', 'పూర్తి', 'అంతా', 'అంత', 'బాకీ', 'బాకి',
+    'पूरा', 'पूरे', 'पूरी', 'सारा', 'सारे', 'बाकी', 'बाक़ी', 'बकाया', 'हिसाब', 'pura', 'poora', 'saara', 'sara', 'baki', 'baaki', 'bakaya', 'hisaab', 'antha', 'anta', 'purthiga', 'poorthiga'];
+  const BONUS = ['bonus', 'బోనస్', 'బోనసు', 'बोनस', 'inaam', 'inam', 'इनाम', 'मामूल', 'mamool', 'mamul', 'మామూలు', 'పండుగ', 'pandaga', 'त्योहार', 'tyohar', 'gift', 'బహుమతి', 'तोहफा', 'tohfa'];
+  let _fullKeys = null, _bonusKeys = null;
+  const keySet = (list) => new Set(list.map(wordKey).filter((k) => k.length >= 3));
+  const hitKey = (set, key) => {
+    if (!key || key.length < 3) return false;
+    if (set.has(key)) return true;
+    for (const k of set) if (k.length >= 4 && key.startsWith(k) && key.length - k.length <= 3) return true; // case endings: మొత్తంగా, बोनस्
+    return false;
+  };
+
+  function parsePayments(text, workers) {
+    _fullKeys = _fullKeys || keySet(FULLPAY);
+    _bonusKeys = _bonusKeys || keySet(BONUS);
+    const nameIndex = buildNameIndex(workers || []);
+    const tokens = mergeNumbers(classify(tokenize(String(text || '')), nameIndex, []));
+    const items = new Map();
+    const unmatched = [];
+    let all = null;           // {amount, full, bonus} for "everyone"
+    let group = [], groupAll = false, lastGroup = [];
+    let a = { amount: null, full: false, bonus: false, any: false }, snippet = [];
+
+    const flush = () => {
+      let target = group;
+      if (!target.length && !groupAll && a.any && lastGroup.length) target = lastGroup;   // "…and 200 more to him"
+      if (groupAll) all = { amount: a.amount, full: a.full || a.amount == null, bonus: a.bonus };
+      else if (!target.length) { if (a.any && snippet.length) unmatched.push(snippet.join(' ')); }
+      else {
+        for (const w of target) {
+          if (!items.has(w.id)) items.set(w.id, { workerId: w.id, name: w.name, amount: null, full: false, bonus: false });
+          const it = items.get(w.id);
+          if (a.amount != null) { it.amount = a.amount; it.full = false; }
+          else if (a.full || target === group) it.full = it.amount == null;   // just named, or "full"
+          if (a.bonus) it.bonus = true;
+        }
+        lastGroup = target;
+      }
+      group = []; groupAll = false; a = { amount: null, full: false, bonus: false, any: false }; snippet = [];
+    };
+
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t.kind === 'sep') { if (a.any || group.length) flush(); continue; }
+      if (t.kind === 'name') {
+        if (a.any || groupAll) flush();
+        if (!group.some((g) => g.id === t.worker.id)) group.push(t.worker);
+        snippet.push(t.raw); continue;
+      }
+      if (t.kind === 'all') { if (a.any || group.length) flush(); groupAll = true; snippet.push(t.raw); continue; }
+      snippet.push(t.raw);
+      if (t.kind === 'num') {
+        if (t.cancelled) continue;
+        const next = tokens[i + 1];
+        if (next && next.kind === 'neg') { i++; continue; }                     // "1000 kaadu"
+        if (t.value >= 10) { a.amount = t.value; a.any = true; }
+        continue;
+      }
+      if (t.kind === 'neg') {
+        const n1 = tokens[i + 1];
+        if (n1 && n1.kind === 'num' && t.key === norm('not')) n1.cancelled = true;  // "not 1000"
+        continue;
+      }
+      if (t.kind === 'full') { a.full = true; a.any = true; continue; }
+      if (t.kind === 'advance') continue;   // an advance is just a payment before the work
+      const key = t.key || wordKey(t.raw || '');
+      if (hitKey(_bonusKeys, key)) { a.bonus = true; a.any = true; continue; }
+      if (hitKey(_fullKeys, key)) { a.full = true; a.any = true; continue; }
+    }
+    flush();
+    return { transcript: text, items: Array.from(items.values()), all, unmatched: unmatched.filter((s) => s.trim()) };
+  }
+
+  /**
    * "Gopal, Hindi, 600" / "గోపాల్ తెలుగు 500 రూపాయలు" → {name, alias, lang, wage}
    */
   const LANG_WORDS = [['hind', 'hi'], ['telug', 'te'], ['tamil', 'ta'], ['tamij', 'ta'], ['kanad', 'kn'], ['kana', 'kn'], ['marat', 'mr'], ['beng', 'bn'], ['bang', 'bn'], ['engl', 'en'], ['angr', 'en'], ['ingl', 'en']].map(([k, v]) => [norm(k), v]);
@@ -642,5 +721,5 @@
     return res;
   }
 
-  return { parse, parseWorkerSpeech, parseWorkSpeech, buildWorkIndex, displayName, transliterateWord, norm, wordKey, matchName, buildNameIndex, tokenize };
+  return { parse, parsePayments, parseWorkerSpeech, parseWorkSpeech, buildWorkIndex, displayName, transliterateWord, norm, wordKey, matchName, buildNameIndex, tokenize };
 });

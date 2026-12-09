@@ -197,3 +197,19 @@ test('"మూడెకరాలు" (three acres as one word) is 3 acres', () =>
   const FW = [{ id: 'm', name: 'Mallesh', aliases: ['మల్లేష్'], workId: 'k_guntuka' }];
   assert.strictEqual(P.parse('మల్లేష్ మూడెకరాలు గుంటుక కొట్టుడు', FW, { works, categories }).items[0].acres, 3);
 });
+
+test('payday speech: who was paid how much, full balance, bonus, everyone', () => {
+  const P = require('../public/js/parser.js');
+  const ws = [{ id: 'r', name: 'Raju', aliases: ['రాజు', 'राजू'] }, { id: 'l', name: 'Lakshmi', aliases: ['లక్ష్మి', 'लक्ष्मी'] }, { id: 's', name: 'Suresh', aliases: ['सुरेश', 'సురేష్'] }];
+  let r = P.parsePayments('రాజుకి 1000 ఇచ్చాను, లక్ష్మికి మొత్తం ఇచ్చాను', ws);
+  assert.deepStrictEqual(r.items.map((i) => [i.workerId, i.amount, i.full]), [['r', 1000, false], ['l', null, true]]);
+  r = P.parsePayments('राजू को हज़ार रुपये दिए और सुरेश को पूरा हिसाब', ws);
+  assert.deepStrictEqual(r.items.map((i) => [i.workerId, i.amount, i.full]), [['r', 1000, false], ['s', null, true]]);
+  r = P.parsePayments('Raju 1000 not 1000 800, Suresh 500 bonus', ws);
+  assert.deepStrictEqual(r.items.map((i) => [i.workerId, i.amount, i.bonus]), [['r', 800, false], ['s', 500, true]]);
+  r = P.parsePayments('అందరికీ మొత్తం ఇచ్చాను', ws);
+  assert.ok(r.all && r.all.full);
+  r = P.parsePayments('Gopal 500', ws);
+  assert.strictEqual(r.items.length, 0);
+  assert.deepStrictEqual(r.unmatched, ['Gopal 500']);
+});

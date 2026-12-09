@@ -492,3 +492,64 @@ body.lang-switch #app { animation: langfade .4s var(--ease); }
 .unit-seg { display: inline-flex; }
 .parsed { background: #eef5f0; border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; }
 .parsed .said { font-size: 1.05rem; margin: 2px 0 8px; }
+
+/* =====================  Payday  ===================== */
+.topbar { position: relative; }
+.gear { color: #fff; text-decoration: none; font-size: 1.15rem; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; opacity: .85; margin-left: 6px; }
+.gear:hover, body.on-settings .gear { background: rgba(255,255,255,.16); opacity: 1; }
+.pay-sub { margin: -6px 4px 12px; }
+.pay-hero { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr); gap: 18px; align-items: center; }
+.pay-total .huge { font-size: 2.4rem; font-weight: 800; color: var(--green); line-height: 1.1; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.pay-total .pill { margin-top: 8px; }
+.pay-voice { display: flex; gap: 14px; align-items: center; background: #f4f1e8; border-radius: 18px; padding: 12px 14px; }
+.pay-voice .mic-ring.small { flex: none; }
+.pay-type { display: flex; gap: 6px; margin-top: 6px; }
+.pay-type input { flex: 1; min-width: 0; }
+.pay-list { display: grid; gap: 10px; }
+.pay-row { border: 1px solid var(--line); border-radius: 16px; padding: 12px; background: #fffdf8; }
+.pay-row.open { border-color: var(--green-2); box-shadow: 0 0 0 3px #e3efe8; }
+.pay-row a.plain { color: var(--ink); text-decoration: none; }
+.pay-amt { text-align: right; font-size: 1.35rem; font-weight: 800; color: var(--green); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pay-amt small { display: block; font-size: .72rem; font-weight: 600; color: var(--muted); }
+.pay-amt.neg { color: var(--bad); }
+.pay-amt.zero { color: var(--muted); }
+.pay-actions { display: flex; gap: 8px; margin-top: 10px; }
+.pay-actions .btn { min-height: 48px; justify-content: center; }
+.pay-actions .btn.primary { flex: 1; }
+.pay-other { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.pay-other .btn { min-height: 48px; justify-content: center; }
+.rupee-in { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.rupee-in input { width: 110px; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pay-other .rupee-in input { width: 100%; }
+.chk { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.chk input { width: 20px; height: 20px; accent-color: var(--green); }
+.pay-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "av who amt rm" "av opt opt opt"; align-items: center; column-gap: 10px; row-gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.pay-line > .avatar { grid-area: av; align-self: start; }
+.pay-line > .grow { grid-area: who; }
+.pay-line > .rupee-in { grid-area: amt; }
+.pay-line > [data-rm] { grid-area: rm; }
+.pay-line > .pay-opt { grid-area: opt; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.pay-line:last-of-type { border-bottom: 0; }
+.pay-draft .quote { margin-bottom: 6px; }
+.pay-go-row { margin-top: 12px; }
+.btn.big { min-height: 52px; font-size: 1.05rem; }
+.settled-box summary { cursor: pointer; list-style: none; }
+.settled-box summary::-webkit-details-marker { display: none; }
+.settled-box summary h2 { display: inline; }
+.settled-box summary::after { content: ' ▾'; color: var(--muted); }
+.settled-box[open] summary { margin-bottom: 10px; }
+.toast { display: flex; align-items: center; gap: 14px; }
+.toast.ok { background: var(--green); }
+.toast-act { border: 0; background: var(--sun); color: var(--ink); font: inherit; font-weight: 800; padding: 8px 14px; border-radius: 10px; cursor: pointer; min-height: 40px; }
+@media (max-width: 640px) {
+  .gear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+  .pay-hero { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pay-total { text-align: center; }
+  .pay-total .huge { font-size: 2.2rem; }
+  .pay-line { grid-template-areas: "av who who rm" "av amt amt amt" "av opt opt opt"; }
+  .pay-line > .rupee-in input { width: 100%; }
+  .pay-line > .rupee-in { width: 100%; }
+  .pay-go-row { flex-direction: column-reverse; align-items: stretch; }
+  .pay-go-row .btn { justify-content: center; }
+}
+input.need { border-color: var(--wait); box-shadow: 0 0 0 3px var(--wait-bg); }

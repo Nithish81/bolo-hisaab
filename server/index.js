@@ -153,6 +153,26 @@ route('POST', '/api/settle', async (req) => {
   return result;
 });
 
+// Payday: pay one or many workers at once (wages and/or a bonus). One batch = one undo.
+route('POST', '/api/pay', async (req) => {
+  const b = await readBody(req);
+  if (!Array.isArray(b.items) || !b.items.length) throw bad('nothing to pay');
+  // one receipt per worker: wages and bonus said for the same person are merged
+  const byWorker = new Map();
+  for (const it of b.items) {
+    if (!store.worker(it.workerId)) throw bad('unknown worker');
+    const amount = Math.round(Number(it.amount) || 0);
+    if (amount <= 0) throw bad('amount must be more than 0');
+    if (!byWorker.has(it.workerId)) byWorker.set(it.workerId, { workerId: it.workerId, work: null, payment: 0, bonus: 0 });
+    byWorker.get(it.workerId)[it.bonus ? 'bonus' : 'payment'] += amount;
+  }
+  const items = Array.from(byWorker.values());
+  const date = isDate(b.date) ? b.date : new Date().toISOString().slice(0, 10);
+  const result = store.recordDay({ date, transcript: String(b.transcript || 'Payday').slice(0, 2000), lang: b.lang, items, source: 'payday' });
+  await store.save();
+  return result;
+});
+
 // Public: what the worker opens on their phone
 route('GET', '/api/receipts/:token', (req, p) => {
   const v = store.receiptView(p.token);
