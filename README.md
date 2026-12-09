@@ -38,8 +38,32 @@ Open **http://localhost:3000**. The app starts with 6 demo workers and 3 days of
    - Change your mind mid-sentence? Just say it: *"I gave him 500… no, not 500, 200"*. The last thing you say wins.
    - New worker? Say their name and the app offers **＋ Add Gopal** in one tap. On the Workers tab you can add someone by saying *"Gopal, Hindi, 600"*.
 2. Check the table (edit anything), then **Confirm & make receipts**.
-3. Press **🔊 Play** to hear a worker's receipt in *their* language, or **Open worker view**. This is the page the worker opens on their phone from WhatsApp. Tap ✅ or ❌ (and say what's wrong).
-4. **Workers** shows each worker's running balance; **Record payment** settles it and sends a new receipt. **Days** shows every spoken day word for word, with each worker's answer.
+3. Press **🔊 Play** to hear a worker's receipt in *their* language, or **Open worker view**. This is the page the worker opens on their phone from WhatsApp; it reads itself aloud. Tap ✅ or ❌. On ❌ the worker picks *what* is wrong (days, acres, amount, work type, money not received) and says the right number.
+4. **💸 Payday** shows who is owed what, most owed first. Pay the full balance in one tap, any other amount, or by voice. **Days** shows every spoken day word for word, with each worker's answer and any complaint to fix.
+
+## 💸 Payday: Earned − Paid = Balance
+
+Farms have no fixed payday, so the app keeps a running balance per worker. An advance is simply a payment before the work.
+
+- **One tap** pays the full balance; **Other amount** pays anything (with a 🎙️ beside the box). An **Undo** toast replaces "are you sure?" boxes.
+- **Pay by voice:** *"రాజుకి పదిహేను వందలు ఇచ్చాను, లక్ష్మికి మొత్తం"* ("gave Raju fifteen hundred, Lakshmi the full amount"), *"Suresh 500 bonus"*, *"అందరికీ మొత్తం ఇచ్చాను"* ("paid everyone in full") → a check list → spoken read-back → Pay.
+- **Paying more than owed** is spoken and shown in red: *"రాజుకి మీరు ఇవ్వాల్సింది పదమూడు వందలు, కానీ పదిహేను వందలు ఇస్తున్నారు. రెండు వందలు అడ్వాన్స్‌కి వెళ్తుంది."* ("you owe Raju thirteen hundred but are paying fifteen hundred; two hundred becomes an advance").
+- A **bonus** is a gift: it shows on the receipt and never reduces wages owed.
+- Every payment becomes a receipt the worker checks with ✅ / ❌.
+
+## Built so mistakes get caught, not saved
+
+Speech recognition in Telugu will sometimes mishear a number. The goal is not "zero mistakes" but **no wrong amount saved without a person noticing**:
+
+- **Every number as people say it:** 1–99 in Telugu, Hindi and English (పదిహేను వందలు, पच्चीस सौ, fifteen hundred), halves (రెండున్నర, ढाई, साढ़े तीन सौ), "2 వేల 500", "two point five". Tested from ₹10 to ₹3 lakh in all three languages.
+- **Best of five guesses:** the speech engine returns up to five guesses; the app picks the one with a known worker and an amount close to what is owed.
+- **Read-back the way people talk:** amounts are spoken as words ("పదిహేను వందల రూపాయలు"), phone numbers digit by digit, so every phone and browser voice says the same thing.
+- **🎙️ on every row:** fix one person's amount or name by voice without repeating the whole day.
+- **Play ⇄ Stop** on every 🔊.
+
+## When a worker says ❌
+
+The worker answers in their own language with big buttons and their voice (Tamil *இரண்டரை*, Kannada *ಎರಡೂವರೆ*, Marathi *अडीच*… all understood). The owner sees and hears it in **their** language: *"మురుగన్, 7 డిసెంబర్: ఎకరాలు తప్పు అంటున్నారు. 3 కాదు, 2.5 అంటున్నారు."* ("Murugan, 7 Dec: says the acres are wrong — not 3, 2.5"). A red count on the Days tab and a card on Today make sure it is not missed. **✏️ Fix** opens that line with the worker's figure filled in; saving writes the corrected line and sends the worker a new receipt.
 
 ## Speaks your language
 
@@ -107,14 +131,18 @@ test/              parser and API tests (node --test)
 
 ## API (short)
 
-`GET /api/state` · `POST /api/workers` · `PUT /api/workers/:id` · `GET /api/workers/:id` · `POST /api/days` · `POST /api/days/:id/void` · `POST /api/settle` · `GET /api/receipts/:token` · `POST /api/receipts/:token/respond` · `GET /api/ai/status` · `POST /api/ai/parse` · `POST /api/ai/tts` · `POST /api/demo/reset`
+`GET /api/state` · `POST /api/workers` · `PUT /api/workers/:id` · `GET /api/workers/:id` · `POST /api/days` · `POST /api/days/:id/void` · `POST /api/settle` · `POST /api/pay` · `GET /api/receipts/:token` · `POST /api/receipts/:token/respond` (status, reason, correct, comment) · `POST /api/receipts/:token/fix` · `GET /api/ai/status` · `POST /api/ai/parse` · `POST /api/ai/tts` · `POST /api/demo/reset`
 
-## Roadmap (finale)
+## Roadmap
 
-- WhatsApp voice-note receipts sent automatically, plus IVR phone call for workers without smartphones
-- Worker replies by voice in their own language, transcribed and shown to the employer
-- Multiple sites/farms, weekly settlement summaries, UPI payment links
-- Offline-first PWA with sync
+Done for the finale: Payday with running balances, voice accuracy (numbers, best-guess picking, row fixes), worker corrections with one-tap Fix, names and speech in the owner's language.
+
+Next:
+- Installable phone app (PWA), text-size setting, live mic level, first-run guide
+- Permanent cloud storage (Postgres) and a separate ledger per farmer
+- WhatsApp voice-note receipts sent automatically, plus an IVR phone call for workers without smartphones
+- Optional Indian-language speech engine (e.g. Sarvam) for higher accuracy; translation of workers' free-text notes
+- UPI payment links, multiple sites/farms
 
 ## License
 
