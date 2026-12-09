@@ -217,8 +217,11 @@
   function fieldLabel(el) {
     const lab = el.closest('label');
     if (lab) {
-      const txt = Array.from(lab.childNodes).filter((n) => n.nodeType === 3 || (n.nodeType === 1 && !n.matches('input,select,textarea,button,.spk-wrap'))).map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
-      if (txt) return txt.replace(/[₹:]+\s*$/, '').trim();
+      // only the label's words: no inputs, buttons (🎙️, 🔊), emoji or symbols (₹) — phone voices read those aloud
+      const c = lab.cloneNode(true);
+      c.querySelectorAll('input,select,textarea,button,.spk,.spk-wrap > button').forEach((n) => n.remove());
+      const txt = c.textContent.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}₹:]/gu, ' ').replace(/\s+/g, ' ').trim();
+      if (txt) return txt;
     }
     return el.getAttribute('aria-label') || el.getAttribute('title') || '';
   }
@@ -228,7 +231,9 @@
     const label = fieldLabel(el);
     let value = el.tagName === 'SELECT' ? (el.selectedOptions[0] ? el.selectedOptions[0].text : '') : el.value;
     value = String(value || '').replace(/^[—–-]+\s*|\s*[—–-]+$/g, '').trim();
-    stopSpeaking();
+    // whole numbers in words people use: "పదిహేను వందలు", not "one five zero zero"
+    if (el.type === 'number' && /^\d+$/.test(value) && Number(value) > 0) value = I18N.amountWords(Number(value), ul);
+    if (btn) btn.classList.add('speaking');
     const vLang = detectLang(value, ul);
     if (label && (!value || detectLang(label, ul) === vLang)) {
       const r = await speak(value ? `${label}: ${value}` : label, vLang, { useServer: state && state.ai.tts.enabled });
@@ -1478,9 +1483,13 @@
       f.querySelector('[data-amtmic]').onclick = (ev) => rowListen(ev.currentTarget, (text) => {
         const x = window.BoloParser.parsePayments(w.name + ' ' + text, [w]).items[0];
         if (!x) return;
+        const saidAmount = x.amount != null || (x.full && w.balance > 0);
         if (x.amount != null) f.amount.value = x.amount;
         else if (x.full && w.balance > 0) f.amount.value = w.balance;
-        if (x.bonus) f.bonus.checked = true;
+        // each new amount decides the bonus afresh: ticked only if "బోనస్" was said this time
+        if (x.noBonus) f.bonus.checked = false;
+        else if (x.bonus) f.bonus.checked = true;
+        else if (saidAmount) f.bonus.checked = false;
         sync();
         const it = { workerId: w.id, amount: Math.round(Number(f.amount.value) || 0), bonus: f.bonus.checked };
         speak(payLines([it]).join(' '), UI.uiLang(lang()), { useServer: state.ai.tts.enabled });
@@ -1678,9 +1687,13 @@
     }
     const w = workerById(it.workerId);
     const x = window.BoloParser.parsePayments(w.name + ' ' + text, [w]).items[0];
-    if (x && x.amount != null) { it.amount = x.amount; it.full = false; }
-    else if (x && x.full && !other) { it.amount = Math.max(0, w.balance); it.full = true; }
-    if (x && x.bonus) it.bonus = true;
+    let saidAmount = false;
+    if (x && x.amount != null) { it.amount = x.amount; it.full = false; saidAmount = true; }
+    else if (x && x.full && !other) { it.amount = Math.max(0, w.balance); it.full = true; saidAmount = true; }
+    if (x && x.noBonus) it.bonus = false;
+    else if (x && x.bonus) it.bonus = true;
+    else if (saidAmount) it.bonus = false;   // same rule as "Other amount"
+
     renderPayDraft();
     toast(T('row_fixed', `${w.name} ${rupees(it.amount)}`));
     speak(payLines([it]).join(' '), UI.uiLang(lang()), { useServer: state.ai.tts.enabled });

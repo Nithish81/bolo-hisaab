@@ -612,7 +612,8 @@
   const FULLPAY = ['full', 'total', 'balance', 'whole', 'everything', 'motham', 'mottam', 'మొత్తం', 'మొత్తము', 'పూర్తిగా', 'పూర్తి', 'అంతా', 'అంత', 'బాకీ', 'బాకి',
     'पूरा', 'पूरे', 'पूरी', 'सारा', 'सारे', 'बाकी', 'बाक़ी', 'बकाया', 'हिसाब', 'pura', 'poora', 'saara', 'sara', 'baki', 'baaki', 'bakaya', 'hisaab', 'antha', 'anta', 'purthiga', 'poorthiga'];
   const BONUS = ['bonus', 'బోనస్', 'బోనసు', 'बोनस', 'inaam', 'inam', 'इनाम', 'मामूल', 'mamool', 'mamul', 'మామూలు', 'పండుగ', 'pandaga', 'त्योहार', 'tyohar', 'gift', 'బహుమతి', 'तोहफा', 'tohfa'];
-  let _fullKeys = null, _bonusKeys = null;
+  const WITHOUT = ['without', 'no', 'లేకుండా', 'లేకుండ', 'లేని', 'बिना', 'bina', 'lekunda'];
+  let _fullKeys = null, _bonusKeys = null, _withoutKeys = null;
   const keySet = (list) => new Set(list.map(wordKey).filter((k) => k.length >= 3));
   const hitKey = (set, key) => {
     if (!key || key.length < 3) return false;
@@ -624,13 +625,14 @@
   function parsePayments(text, workers) {
     _fullKeys = _fullKeys || keySet(FULLPAY);
     _bonusKeys = _bonusKeys || keySet(BONUS);
+    _withoutKeys = _withoutKeys || new Set(WITHOUT.map(wordKey).filter(Boolean));
     const nameIndex = buildNameIndex(workers || []);
     const tokens = mergeNumbers(classify(tokenize(String(text || '')), nameIndex, []));
     const items = new Map();
     const unmatched = [];
     let all = null;           // {amount, full, bonus} for "everyone"
     let group = [], groupAll = false, lastGroup = [];
-    let a = { amount: null, full: false, bonus: false, any: false }, snippet = [];
+    let a = { amount: null, full: false, bonus: false, noBonus: false, any: false }, snippet = [];
 
     const flush = () => {
       let target = group;
@@ -639,15 +641,16 @@
       else if (!target.length) { if (a.any && snippet.length) unmatched.push(snippet.join(' ')); }
       else {
         for (const w of target) {
-          if (!items.has(w.id)) items.set(w.id, { workerId: w.id, name: w.name, amount: null, full: false, bonus: false });
+          if (!items.has(w.id)) items.set(w.id, { workerId: w.id, name: w.name, amount: null, full: false, bonus: false, noBonus: false });
           const it = items.get(w.id);
           if (a.amount != null) { it.amount = a.amount; it.full = false; }
-          else if (a.full || target === group) it.full = it.amount == null;   // just named, or "full"
-          if (a.bonus) it.bonus = true;
+          else if (a.full || (target === group && !a.any)) it.full = it.amount == null;   // "full", or only the name was said
+          if (a.bonus) { it.bonus = true; it.noBonus = false; }
+          if (a.noBonus) { it.bonus = false; it.noBonus = true; }
         }
         lastGroup = target;
       }
-      group = []; groupAll = false; a = { amount: null, full: false, bonus: false, any: false }; snippet = [];
+      group = []; groupAll = false; a = { amount: null, full: false, bonus: false, noBonus: false, any: false }; snippet = [];
     };
 
     for (let i = 0; i < tokens.length; i++) {
@@ -675,7 +678,15 @@
       if (t.kind === 'full') { a.full = true; a.any = true; continue; }
       if (t.kind === 'advance') continue;   // an advance is just a payment before the work
       const key = t.key || wordKey(t.raw || '');
-      if (hitKey(_bonusKeys, key)) { a.bonus = true; a.any = true; continue; }
+      if (hitKey(_bonusKeys, key)) {
+        // "బోనస్ కాదు" / "without bonus" / "बिना बोनस" / "बोनस नहीं" → explicitly not a bonus
+        const prev = tokens[i - 1], next = tokens[i + 1];
+        const prevNo = prev && (_withoutKeys.has(prev.key || wordKey(prev.raw || '')) || prev.kind === 'neg');
+        const nextNo = next && (next.kind === 'neg' || _withoutKeys.has(next.key || wordKey(next.raw || '')));
+        if (prevNo || nextNo) { a.noBonus = true; a.bonus = false; if (nextNo) i++; }
+        else a.bonus = true;
+        a.any = true; continue;
+      }
       if (hitKey(_fullKeys, key)) { a.full = true; a.any = true; continue; }
     }
     flush();

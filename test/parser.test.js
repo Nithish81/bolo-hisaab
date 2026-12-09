@@ -243,3 +243,15 @@ test('amounts spoken back the way people say them, and they parse back to the sa
   const spoken = I.receiptLines('te', { name: 'రాజు', entries: [{ type: 'payment', amount: 1500 }], balance: 200 }, { spoken: true }).join(' ');
   assert.ok(spoken.includes('పదిహేను వందల రూపాయలు'), spoken);
 });
+
+test('payday bonus words: said → bonus, "no bonus" → not, a name alone → full balance', () => {
+  const P = require('../public/js/parser.js');
+  const ws = [{ id: 'r', name: 'Raju', aliases: ['రాజు'] }];
+  const one = (s) => P.parsePayments(s, ws).items[0];
+  assert.deepStrictEqual([one('Raju రెండు వందలు బోనస్').amount, one('Raju రెండు వందలు బోనస్').bonus], [200, true]);
+  assert.strictEqual(one('Raju ఐదు వందల రూపాయలు బోనస్ లేకుండా').noBonus, true);
+  assert.strictEqual(one('Raju 500 without bonus').bonus, false);
+  assert.strictEqual(one('Raju बोनस नहीं 500').amount, 500);
+  assert.strictEqual(one('Raju బోనస్ కాదు').full, false);    // only un-ticks, doesn't pay in full
+  assert.strictEqual(one('రాజు').full, true);                  // name alone = full balance
+});
