@@ -356,7 +356,9 @@
       if (page === 'r') return renderReceipt(arg);
       await refresh();
       applyChrome();
+      updateIssueBadge();
       currentRoute = page === 'worker' ? 'worker:' + arg : (['workers', 'days', 'settings', 'talk', 'pay'].includes(page) ? page : 'today');
+      if (page === 'fix') { currentRoute = 'fix:' + arg; setTab('days'); return renderFix(arg); }
       document.body.classList.toggle('on-settings', page === 'settings');
       if (page === 'talk') { setTab('talk'); return renderTalk(); }
       if (page === 'pay') { setTab('pay'); return renderPayday(); }
@@ -410,6 +412,7 @@
           <label class="chip-input lang-chip">🗣️ <select id="lang">${langOptions(l, true)}</select></label>
         </div>
       </section>
+      ${issuesBanner()}
       ${stepper(step)}
 
       <section class="card speak-card">
@@ -449,6 +452,7 @@
 
     const $t = document.getElementById('transcript');
     const $lang = document.getElementById('lang');
+    wireIssues($app);
     const $mic = document.getElementById('mic');
     const $interim = document.getElementById('interim');
     const $hint = document.getElementById('micHint');
@@ -845,7 +849,7 @@
     const w = workerById(r.workerId) || { name: '?', lang: 'en', phone: '' };
     return `<div class="receipt-row ${i >= 0 ? 'stagger' : ''}" style="--i:${Math.max(0, i || 0)}" data-token="${r.id}">
       <div class="row gap">${avatar(dn(w))}<div><strong>${esc(dn(w))}</strong> <span class="pill">${esc(langLabel(w.lang))}</span>
-        <div class="tiny muted">${esc(uiDate(r.date))} · ${esc(T('balance'))} ${rupees(r.balanceAfter)} · ${statusBadge(r.status)}</div></div></div>
+        <div class="tiny muted">${esc(uiDate(r.date))} · ${esc(T('balance'))} ${rupees(r.balanceAfter)} · ${r.fixedBy ? `<span class="pill ok">✔ ${esc(T('fixed_pill'))}</span>` : statusBadge(r.status)}</div></div></div>
       <div class="row gap wrap">
         <button class="btn small" data-play="${r.id}">${esc(T('play'))}</button>
         <a class="btn small ghost" href="#/r/${r.id}" target="_blank" rel="noopener">${esc(T('worker_view'))}</a>
@@ -1350,7 +1354,7 @@
 
       <section class="card">
         <h2>${esc(T('receipts'))}</h2>
-        <div class="receipt-list">${d.receipts.filter((r) => r.status !== 'void').slice(0, 20).map((r) => receiptRow(r, -1) + (r.comment ? `<div class="comment">💬 ${esc(r.comment)}</div>` : '')).join('') || `<p class="muted">${esc(T('no_receipts'))}</p>`}</div>
+        <div class="receipt-list">${d.receipts.filter((r) => r.status !== 'void').slice(0, 20).map((r) => receiptRow(r, -1) + (r.status === 'wrong' ? issueCard(state.receipts.find((x) => x.id === r.id) || r) : '')).join('') || `<p class="muted">${esc(T('no_receipts'))}</p>`}</div>
       </section>
 
       <section class="card">
@@ -1380,6 +1384,7 @@
       </section>`;
 
     wireReceiptRows($app);
+    wireIssues($app);
     const settle = document.getElementById('settle');
     if (settle) settle.onsubmit = async (ev) => {
       ev.preventDefault();
@@ -1747,6 +1752,184 @@
   }
 
   // ======================================================================
+  // WORKER SAID "WRONG" — shown and spoken in the owner's language, with a quick Fix
+  // ======================================================================
+  // a language's name in the owner's language ("తమిళం", not "தமிழ் (Tamil)")
+  const LANG_IN = {
+    te: { te: 'తెలుగు', hi: 'హిందీ', ta: 'తమిళం', kn: 'కన్నడ', mr: 'మరాఠీ', bn: 'బెంగాలీ', en: 'ఇంగ్లీష్' },
+    hi: { te: 'तेलुगु', hi: 'हिंदी', ta: 'तमिल', kn: 'कन्नड़', mr: 'मराठी', bn: 'बांग्ला', en: 'अंग्रेज़ी' },
+    en: { te: 'Telugu', hi: 'Hindi', ta: 'Tamil', kn: 'Kannada', mr: 'Marathi', bn: 'Bengali', en: 'English' },
+  };
+  const langIn = (code) => (LANG_IN[UI.uiLang(lang())] || LANG_IN.en)[code] || langLabel(code);
+  const openIssues = () => (state ? state.receipts.filter((r) => r.status === 'wrong' && !r.fixedBy) : []);
+  const trCache = {};
+
+  // 2.5 → "రెండున్నర" / "ढाई" / "two and a half"; whole numbers → amountWords
+  function sayQty(n, l) {
+    const v = Number(n) || 0;
+    const half = { te: { 0.5: 'అర', 1.5: 'ఒకటిన్నర', 2.5: 'రెండున్నర', 3.5: 'మూడున్నర', 4.5: 'నాలుగున్నర', 5.5: 'ఐదున్నర' }, hi: { 0.5: 'आधा', 1.5: 'डेढ़', 2.5: 'ढाई', 3.5: 'साढ़े तीन', 4.5: 'साढ़े चार', 5.5: 'साढ़े पाँच' } };
+    if (v % 1 === 0) return I18N.amountWords(v, l);
+    if (half[l] && half[l][v]) return half[l][v];
+    if (l === 'en' && v % 1 === 0.5) return (v > 1 ? I18N.amountWords(Math.floor(v), 'en') + ' and a half' : 'half');
+    return String(v);
+  }
+
+  // → { screen, say } e.g. "మురుగన్, 7 డిసెంబర్: ఎకరాలు తప్పు అంటున్నారు. 3 కాదు, 2.5 అంటున్నారు."
+  function issueText(r) {
+    const w = workerById(r.workerId);
+    const l = UI.uiLang(lang());
+    const f = r.facts || {};
+    const reason = r.reason || (r.comment ? 'other' : 'other');
+    const money = reason === 'amount' || reason === 'money';
+    const was = reason === 'days' ? f.units : reason === 'acres' ? f.acres
+      : reason === 'amount' ? (f.earned || f.payment || f.advance) : reason === 'money' ? (f.payment || f.advance) : null;
+    const head = T('rs_line', dn(w), uiDate(r.date), T('rs_' + reason));
+    const headSay = T('rs_line', dn(w), uiDate(r.date), T('rs_' + reason));
+    let tail = '', tailSay = '';
+    if (r.correct != null) {
+      const fmt = (n) => (money ? rupees(n) : String(n));
+      const say = (n) => (money ? sayRs(n) + ' ' + ({ te: 'రూపాయలు', hi: 'रुपये', en: 'rupees' }[l] || '') : sayQty(n, l));
+      if (was) { tail = T('rs_not', fmt(was), fmt(r.correct)); tailSay = T('rs_not', say(was), say(r.correct)); }
+      else { tail = T('rs_they_say', fmt(r.correct)); tailSay = T('rs_they_say', say(r.correct)); }
+    }
+    return { screen: head + (tail ? ' ' + tail : ''), say: headSay + (tailSay ? ' ' + tailSay : '') };
+  }
+
+  function issueCard(r) {
+    const w = workerById(r.workerId) || { lang: 'en' };
+    const t = issueText(r);
+    const foreign = r.comment && w.lang !== UI.uiLang(lang());
+    return `<div class="issue ${r.fixedBy ? 'fixed' : ''}" data-issue="${r.id}">
+      <div class="issue-head">${avatar(dn(w))}<div class="grow"><strong>⚠️ ${esc(t.screen)}</strong>
+        ${r.comment ? `<div class="issue-said"><span class="tiny muted">${esc(foreign ? T('rs_said_tr') : T('rs_said'))}:</span> <span data-tr="${r.id}">${esc(foreign ? (trCache[r.id] || '…') : r.comment)}</span>
+          ${foreign ? `<div class="tiny muted orig">“${esc(r.comment)}”</div>` : ''}</div>` : ''}</div></div>
+      <div class="row gap wrap issue-acts">
+        <button class="btn small" data-issue-say="${r.id}">${esc(T('play'))}</button>
+        ${r.fixedBy ? `<span class="pill ok">✔ ${esc(T('fixed_pill'))}</span>` : `<a class="btn small primary" href="#/fix/${r.id}">${esc(T('fix_btn'))}</a>`}
+      </div>
+    </div>`;
+  }
+
+  // translate the worker's own words (desktop browser translator / optional key); else say so plainly
+  async function wireIssues(root) {
+    const l = UI.uiLang(lang());
+    root.querySelectorAll('[data-issue-say]').forEach((b) => {
+      b.onclick = () => {
+        const r = state.receipts.find((x) => x.id === b.dataset.issueSay);
+        if (!r) return;
+        const said = trCache[r.id] && trCache[r.id] !== '—' ? ' ' + T('rs_said_tr') + ': ' + trCache[r.id] : (r.comment && workerById(r.workerId).lang === l ? ' ' + r.comment : '');
+        speakToggle(b, speakable(issueText(r).say + said, l), l);
+      };
+    });
+    for (const el of root.querySelectorAll('[data-tr]')) {
+      const r = state.receipts.find((x) => x.id === el.dataset.tr);
+      const w = r && workerById(r.workerId);
+      if (!r || !w || w.lang === l) continue;
+      if (trCache[r.id] === '—') { noTranslation(el, r, w); continue; }
+      if (trCache[r.id]) { el.textContent = trCache[r.id]; continue; }
+      const out = await translateText(r.comment, w.lang, l).catch(() => null);
+      if (out && out.text) { trCache[r.id] = out.text; el.textContent = out.text; }
+      else noTranslation(el, r, w);
+    }
+  }
+
+  // no translator here: show their words once, labelled "in their words", and say which language
+  function noTranslation(el, r, w) {
+    trCache[r.id] = '—';
+    el.textContent = r.comment;
+    const box = el.closest('.issue-said');
+    if (!box) return;
+    const lab = box.querySelector('.muted'); if (lab) lab.textContent = T('rs_said') + ':';
+    const orig = box.querySelector('.orig'); if (orig) orig.remove();
+    if (!box.querySelector('.warn-text')) box.insertAdjacentHTML('beforeend', `<div class="tiny warn-text">${esc(T('rs_no_tr', langIn(w.lang)))}</div>`);
+  }
+
+  function issuesBanner() {
+    const list = openIssues();
+    if (!list.length) return '';
+    return `<section class="card issues-card">
+      <h2>⚠️ ${esc(list.length === 1 ? T('issue_one') : T('issues_title', list.length))}</h2>
+      ${list.slice(0, 3).map(issueCard).join('')}
+      ${list.length > 3 ? `<a class="btn small ghost" href="#/days">${esc(T('nav_days'))} →</a>` : ''}
+    </section>`;
+  }
+
+  function updateIssueBadge() {
+    const a = document.querySelector('[data-tab="days"]');
+    if (!a) return;
+    let b = a.querySelector('.tab-badge');
+    const n = openIssues().length;
+    if (!n) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('b'); b.className = 'tab-badge'; a.appendChild(b); }
+    b.textContent = n;
+    b.setAttribute('aria-label', T('issues_title', n));
+  }
+
+  // ---------- Fix screen: the worker's figure is already filled in ----------
+  async function renderFix(token) {
+    const v = await api('GET', '/api/receipts/' + token);
+    const r = state.receipts.find((x) => x.id === token) || v;
+    const w = workerById(r.workerId);
+    if (!w) { location.hash = '#/days'; return; }
+    const work = v.entries.find((e) => e.type === 'work');
+    const sum = (type) => v.entries.filter((e) => e.type === type).reduce((s, e) => s + e.amount, 0);
+    const f = { workId: work ? work.workId : (w.workId || ''), units: work && !work.acres ? work.units : (work ? 1 : 0), acres: work ? work.acres : 0, rate: work ? (work.rate || w.wage) : w.wage, advance: sum('advance'), payment: sum('payment') };
+    const c = r.correct;
+    if (c != null) {
+      if (r.reason === 'days') f.units = c;
+      else if (r.reason === 'acres') f.acres = c;
+      else if (r.reason === 'amount') { if (work) f.rate = Math.round(c / (f.acres || f.units || 1)); else if (f.payment) f.payment = c; else f.advance = c; }
+      else if (r.reason === 'money') { if (f.payment) f.payment = c; else f.advance = c; }
+    }
+    const isAcre = () => { const k = workById($form.workId.value); return k && k.unit === 'acre'; };
+    $app.innerHTML = `
+      <a class="back" href="#/days">← ${esc(T('nav_days'))}</a>
+      ${issueCard(r)}
+      <section class="card">
+        <h2>${esc(T('fix_title', dn(w)))} · ${esc(uiDate(r.date))}</h2>
+        <p class="tiny muted">${esc(T('fix_was'))}: ${esc(I18N.receiptLines(UI.uiLang(lang()), { name: dn(w), date: v.date, entries: v.entries, balance: v.balanceAfter }).slice(1, -2).join(' '))}</p>
+        ${c != null ? `<p class="notice">✏️ ${esc(T('fix_prefill'))}</p>` : ''}
+        <form id="fixForm" class="grid-form">
+          ${state.works.length ? `<label class="field">${esc(T('work'))} <select name="workId">${workOptions(f.workId, T('no_work'))}</select></label>` : '<input type="hidden" name="workId" value="">'}
+          <label class="field" data-show="units">${esc(T('f_units'))} <input name="units" type="number" inputmode="decimal" min="0" step="0.5" value="${f.units}" class="${r.reason === 'days' ? 'changed' : ''}"></label>
+          <label class="field" data-show="acres">${esc(T('f_acres'))} <input name="acres" type="number" inputmode="decimal" min="0" step="0.25" value="${f.acres}" class="${r.reason === 'acres' ? 'changed' : ''}"></label>
+          <label class="field">${esc(T('f_rate'))} <input name="wage" type="number" inputmode="numeric" min="0" step="10" value="${f.rate}" class="${r.reason === 'amount' && work ? 'changed' : ''}"></label>
+          <label class="field">${esc(T('advance'))} ₹ <input name="advance" type="number" inputmode="numeric" min="0" step="50" value="${f.advance || ''}" placeholder="0"></label>
+          <label class="field">${esc(T('paid'))} ₹ <input name="payment" type="number" inputmode="numeric" min="0" step="50" value="${f.payment || ''}" placeholder="0"></label>
+          <div class="field"><strong id="fixTotal"></strong></div>
+          <button class="btn primary big">${esc(T('fix_save'))}</button>
+        </form>
+      </section>
+      <section id="fixOut"></section>`;
+    const $form = document.getElementById('fixForm');
+    const sync = () => {
+      const acre = isAcre();
+      $form.querySelector('[data-show="acres"]').hidden = !acre;
+      $form.querySelector('[data-show="units"]').hidden = acre;
+      const earned = (acre ? Number($form.acres.value) : Number($form.units.value)) * Number($form.wage.value) || 0;
+      document.getElementById('fixTotal').textContent = T('wages') + ' ' + rupees(earned);
+    };
+    $form.oninput = sync; $form.onchange = sync; sync();
+    addSpeakers($form);
+    wireIssues($app);
+    $form.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const acre = isAcre();
+      const body = { workId: $form.workId.value || null, wage: $form.wage.value, advance: $form.advance.value, payment: $form.payment.value };
+      if (acre) body.acres = $form.acres.value; else body.work = $form.units.value;
+      try {
+        const out = await api('POST', '/api/receipts/' + token + '/fix', body);
+        buzz([20, 60, 30]);
+        await refresh(); updateIssueBadge();
+        document.getElementById('fixOut').innerHTML = `<div class="card saved card-in"><h2 class="row gap">${CHECK_SVG} ${esc(T('fix_done'))}</h2><div class="receipt-list">${receiptRow(out.receipt, 0)}</div></div>`;
+        wireReceiptRows(document.getElementById('fixOut'));
+        $form.querySelector('button.btn.primary').disabled = true;
+        document.getElementById('fixOut').scrollIntoView({ behavior: 'smooth' });
+      } catch (e) { toast(e.message, 'warn'); }
+    };
+  }
+
+  // ======================================================================
   // DAYS — history of what was spoken
   // ======================================================================
   function renderDays() {
@@ -1759,16 +1942,18 @@
         ${days.map((d, i) => {
           const rs = d.receiptIds.map((id) => rById[id]).filter(Boolean);
           const ok = rs.filter((r) => r.status === 'correct').length;
-          const bad = rs.filter((r) => r.status === 'wrong').length;
+          const bad = rs.filter((r) => r.status === 'wrong' && !r.fixedBy).length;
           return `<div class="day stagger ${d.voided ? 'voided' : ''}" style="--i:${i}">
             <div class="row between wrap"><strong>${esc(uiDate(d.date))}</strong>
               <span class="row gap">${d.voided ? `<span class="pill">${esc(T('cancelled'))}</span>` : `<span class="pill ok">${esc(T('n_correct', ok))}</span>${bad ? `<span class="pill bad">${esc(T('n_wrong', bad))}</span>` : ''}<span class="pill wait">${esc(T('n_waiting', rs.length - ok - bad))}</span>`}</span></div>
             <div class="quote">“${esc(d.transcript || '—')}”</div>
-            <div class="row gap wrap tiny">${rs.map((r) => { const w = workerById(r.workerId); return `<a class="chip" href="#/worker/${r.workerId}">${esc(w ? w.name : '?')} ${r.status === 'correct' ? '✔' : r.status === 'wrong' ? '✖' : '…'}</a>`; }).join('')}
+            <div class="row gap wrap tiny">${rs.map((r) => { const w = workerById(r.workerId); return `<a class="chip" href="#/worker/${r.workerId}">${esc(w ? dn(w) : '?')} ${r.fixedBy ? '✏️' : r.status === 'correct' ? '✔' : r.status === 'wrong' ? '✖' : '…'}</a>`; }).join('')}
               ${d.voided ? '' : `<button class="btn small ghost" data-void="${d.id}">${esc(T('cancel_day'))}</button>`}</div>
+            ${rs.filter((r) => r.status === 'wrong').map(issueCard).join('')}
           </div>`;
         }).join('') || `<p class="muted">${esc(T('no_days'))} <a href="#/today">${esc(T('title_today'))}</a></p>`}
       </section>`;
+    wireIssues($app);
     $app.querySelectorAll('[data-void]').forEach((b) => {
       b.onclick = async () => {
         if (!confirm(T('confirm_cancel'))) return;
@@ -1884,23 +2069,62 @@
       document.getElementById('no').onclick = () => {
         stopSpeaking();
         const $a = document.getElementById('answer');
+        const ents = v.entries;
+        const has = (fn) => ents.some(fn);
+        // only the choices that fit this receipt
+        const reasons = [
+          has((e) => e.type === 'work' && !e.acres) && 'days', has((e) => e.acres) && 'acres', 'amount',
+          has((e) => e.workNames) && 'work', has((e) => e.type === 'advance' || e.type === 'payment') && 'money', 'other',
+        ].filter(Boolean);
+        const ICON = { days: '📅', acres: '🌾', amount: '💰', work: '🛠️', money: '💸', other: '💬' };
+        const NEEDS_NUMBER = ['days', 'acres', 'amount', 'money'];
+        let reason = '';
+        const say = (text) => speak(text, v.worker.lang, { useServer: aiTts });
         $a.innerHTML = `
-          <p class="r-ask">${esc(t.wrongPrompt)}</p>
-          <div class="row gap"><textarea id="why" rows="3"></textarea><button class="btn mic-small" id="whyMic">🎙️</button></div>
-          <button class="btn primary big full" id="sendWhy">${esc(t.send)}</button>`;
-        document.getElementById('whyMic').onclick = () => {
-          const ok = listener.start(speechCode(v.worker.lang), {
-            onText: (full, interim) => { document.getElementById('why').value = (full + ' ' + interim).trim(); },
-            onEnd: () => {}, onError: () => {},
-          });
-          if (!ok) document.getElementById('why').focus();
-        };
-        document.getElementById('sendWhy').onclick = async () => {
-          listener.stop();
-          await api('POST', '/api/receipts/' + token + '/respond', { status: 'wrong', comment: document.getElementById('why').value });
-          v.status = 'wrong';
-          document.getElementById('answer').innerHTML = answeredHtml(v, t);
-        };
+          <p class="r-ask">${esc(t.whatWrong)}</p>
+          <div class="reason-grid">${reasons.map((k) => `<button class="reason" data-reason="${k}"><span aria-hidden="true">${ICON[k]}</span>${esc(t.reasons[k])}</button>`).join('')}</div>
+          <div id="step2"></div>`;
+        say(t.whatWrong);
+        $a.querySelectorAll('[data-reason]').forEach((b) => {
+          b.onclick = () => {
+            reason = b.dataset.reason;
+            $a.querySelectorAll('[data-reason]').forEach((x) => x.classList.toggle('on', x === b));
+            buzz();
+            const num = NEEDS_NUMBER.includes(reason);
+            document.getElementById('step2').innerHTML = `
+              ${num ? `<p class="r-ask">${esc(t.rightNumber)}</p>
+              <div class="row gap"><input id="num" class="big-num" type="number" inputmode="decimal" step="0.5" min="0"><button class="btn mic-small" id="numMic" aria-label="🎙️">🎙️</button></div>` : ''}
+              <p class="r-ask small">${esc(t.moreSay)}</p>
+              <div class="row gap"><textarea id="why" rows="2"></textarea><button class="btn mic-small" id="whyMic" aria-label="🎙️">🎙️</button></div>
+              <button class="btn primary big full" id="sendWhy">${esc(t.send)}</button>`;
+            say(num ? t.rightNumber : t.moreSay);
+            if (num) {
+              document.getElementById('num').focus();
+              document.getElementById('numMic').onclick = () => {
+                const ok = listener.start(speechCode(v.worker.lang), {
+                  onText: () => {},
+                  onEnd: (full) => { const n = window.BoloParser.firstNumber(full); if (n != null) document.getElementById('num').value = n; },
+                  onError: () => {},
+                });
+                if (!ok) document.getElementById('num').focus();
+              };
+            }
+            document.getElementById('whyMic').onclick = () => {
+              const ok = listener.start(speechCode(v.worker.lang), {
+                onText: (full, interim) => { document.getElementById('why').value = (full + ' ' + interim).trim(); },
+                onEnd: () => {}, onError: () => {},
+              });
+              if (!ok) document.getElementById('why').focus();
+            };
+            document.getElementById('sendWhy').onclick = async () => {
+              listener.stop(); stopSpeaking();
+              const numEl = document.getElementById('num');
+              await api('POST', '/api/receipts/' + token + '/respond', { status: 'wrong', reason, correct: numEl ? numEl.value : '', comment: document.getElementById('why').value });
+              v.status = 'wrong';
+              document.getElementById('answer').innerHTML = answeredHtml(v, t);
+            };
+          };
+        });
       };
     }
   }

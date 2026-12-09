@@ -46,7 +46,7 @@ function seed(store) {
   }
   // One disputed receipt to show the flow
   const last = store.data.receipts.filter((r) => r.workerId === murugan.id).pop();
-  if (last) store.respond(last.id, 'wrong', 'மூன்று இல்லை, இரண்டரை ஏக்கர் தான் (Not 3, only 2.5 acres)');
+  if (last) store.respond(last.id, 'wrong', 'மூன்று இல்லை, இரண்டரை ஏக்கர் தான்', { reason: 'acres', correct: 2.5 });
 }
 
 module.exports = { seed };

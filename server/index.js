@@ -64,7 +64,8 @@ route('GET', '/api/state', () => ({
   categories: store.data.categories,
   works: store.data.works.filter((k) => !k.archived),
   days: store.data.days.slice(-60).reverse(),
-  receipts: store.data.receipts.slice(-300),
+  // a disputed receipt carries what it said, so the owner sees "3 కాదు, 2.5" without another call
+  receipts: store.data.receipts.slice(-300).map((r) => (r.status === 'wrong' ? Object.assign({}, r, { facts: store.receiptFacts(r) }) : r)),
   ai: ai.status(),
 }));
 
@@ -180,10 +181,23 @@ route('GET', '/api/receipts/:token', (req, p) => {
   return v;
 });
 
+// Owner fixes a line the worker said was wrong → new receipt for the worker
+route('POST', '/api/receipts/:token/fix', async (req, p) => {
+  const b = await readBody(req);
+  const out = store.fixReceipt(p.token, {
+    workerId: null, work: b.work === '' || b.work == null ? null : Number(b.work), workId: b.workId || null,
+    acres: b.acres, wage: b.wage, advance: b.advance, payment: b.payment, bonus: b.bonus,
+  });
+  if (!out) throw bad('receipt not found');
+  if (out.error) throw bad('nothing to save');
+  await store.save();
+  return out;
+});
+
 route('POST', '/api/receipts/:token/respond', async (req, p) => {
   const b = await readBody(req);
   if (!['correct', 'wrong'].includes(b.status)) throw bad('status must be correct or wrong');
-  const r = store.respond(p.token, b.status, b.comment);
+  const r = store.respond(p.token, b.status, b.comment, { reason: b.reason, correct: b.correct });
   if (!r) throw Object.assign(new Error('receipt not found'), { status: 404 });
   await store.save();
   return { ok: true, status: r.status };

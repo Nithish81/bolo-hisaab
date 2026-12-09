@@ -255,3 +255,8 @@ test('payday bonus words: said → bonus, "no bonus" → not, a name alone → f
   assert.strictEqual(one('Raju బోనస్ కాదు').full, false);    // only un-ticks, doesn't pay in full
   assert.strictEqual(one('రాజు').full, true);                  // name alone = full balance
 });
+
+test('a worker saying the right number in their own language', () => {
+  const P = require('../public/js/parser.js');
+  for (const [t, v] of [['రెండున్నర', 2.5], ['இரண்டரை ஏக்கர்', 2.5], ['நான்கு நாள்', 4], ['ಎರಡೂವರೆ', 2.5], ['अडीच एकर', 2.5], ['আড়াই', 2.5], ['ढाई', 2.5], ['2.5 ఎకరాలు', 2.5], ['1,500', 1500], ['పదిహేను వందలు', 1500]]) assert.strictEqual(P.firstNumber(t), v, t);
+});

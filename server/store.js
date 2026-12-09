@@ -162,7 +162,20 @@ class Store {
     for (const it of items || []) {
       const w = this.worker(it.workerId);
       if (!w) continue;
+      const entries = this._itemEntries(w, it, date, day.id, now);
+      if (!entries.length) continue;
+      const r = this._receipt(w, date, entries, now);
+      receipts.push(r);
+      day.receiptIds.push(r.id);
+    }
+    this.data.days.push(day);
+    return { day, receipts };
+  }
+
+  // ledger entries for one worker's line of a day
+  _itemEntries(w, it, date, dayId, now) {
       const entries = [];
+      const day = { id: dayId };
       const k = it.workId ? this.work(it.workId) : null;
       const wage = it.wage != null && it.wage !== '' ? Math.max(0, Number(it.wage) || 0) : (k ? k.rate : w.wage);
       const acres = k && k.unit === 'acre' ? Math.max(0, Number(it.acres) || 0) : 0;
@@ -179,13 +192,42 @@ class Store {
       if (pay) entries.push(this._entry(w.id, date, 'payment', 0, pay, day.id, now));
       const bonus = Math.max(0, Number(it.bonus) || 0);
       if (bonus) entries.push(this._entry(w.id, date, 'bonus', 0, bonus, day.id, now));
-      if (!entries.length) continue;
-      const r = this._receipt(w, date, entries, now);
-      receipts.push(r);
-      day.receiptIds.push(r.id);
+      return entries;
+  }
+
+  /**
+   * Owner fixes a line the worker said was wrong: the old entries are cancelled, new ones are
+   * written into the same day, and the worker gets a new receipt. The old receipt shows "fixed".
+   */
+  fixReceipt(token, item) {
+    const r = this.data.receipts.find((x) => x.id === token);
+    if (!r || r.status === 'void') return null;
+    const w = this.worker(r.workerId);
+    const day = this.data.days.find((d) => d.receiptIds.includes(r.id));
+    if (!w || !day) return null;
+    const now = new Date().toISOString();
+    for (const e of this.data.entries) if (r.entryIds.includes(e.id)) e.voided = true;
+    const entries = this._itemEntries(w, item || {}, r.date, day.id, now);
+    if (!entries.length) return { error: 'nothing' };
+    const nr = this._receipt(w, r.date, entries, now);
+    nr.fixOf = r.id;
+    r.fixedBy = nr.id;
+    r.fixedAt = now;
+    day.receiptIds.push(nr.id);
+    return { receipt: nr, old: r };
+  }
+
+  // what a receipt said, in numbers (for "3 కాదు, 2.5 అంటున్నారు")
+  receiptFacts(r) {
+    const f = { units: 0, acres: 0, earned: 0, advance: 0, payment: 0, bonus: 0, workId: null, rate: 0 };
+    for (const e of this.data.entries) {
+      if (!r.entryIds.includes(e.id)) continue;
+      if (e.type === 'work') { f.units += e.acres ? 0 : e.units; f.acres += e.acres || 0; f.earned += e.amount; f.workId = f.workId || e.workId || null; f.rate = e.rate || f.rate; }
+      else if (e.type === 'advance') f.advance += e.amount;
+      else if (e.type === 'payment') f.payment += e.amount;
+      else if (e.type === 'bonus') f.bonus += e.amount;
     }
-    this.data.days.push(day);
-    return { day, receipts };
+    return f;
   }
 
   _entry(workerId, date, type, units, amount, dayId, now, extra) {
@@ -218,20 +260,25 @@ class Store {
     const entries = this.data.entries.filter((e) => r.entryIds.includes(e.id));
     return {
       id: r.id, date: r.date, status: r.status, comment: r.comment, respondedAt: r.respondedAt,
+      reason: r.reason || '', correct: r.correct == null ? null : r.correct, fixedBy: r.fixedBy || null, fixOf: r.fixOf || null,
       balanceAfter: r.balanceAfter,
       worker: w ? { name: nativeName(w), lang: w.lang } : { name: '?', lang: 'en' },
       entries: entries.map((e) => {
         const k = e.workId ? this.work(e.workId) : null;
-        return { type: e.type, units: e.units, amount: e.amount, acres: e.acres || 0, workNames: k ? k.names : null };
+        return { type: e.type, units: e.units, amount: e.amount, acres: e.acres || 0, workNames: k ? k.names : null, workId: e.workId || null, rate: e.rate || 0 };
       }),
     };
   }
 
-  respond(token, status, comment) {
+  respond(token, status, comment, extra) {
     const r = this.data.receipts.find((x) => x.id === token);
     if (!r) return null;
     r.status = status === 'correct' ? 'correct' : 'wrong';
     r.comment = String(comment || '').slice(0, 1000);
+    const x = extra || {};
+    r.reason = r.status === 'wrong' ? (REASONS.includes(x.reason) ? x.reason : (r.comment ? 'other' : '')) : '';
+    const c = Number(String(x.correct == null ? '' : x.correct).replace(/[^\d.]/g, ''));
+    r.correct = r.status === 'wrong' && isFinite(c) && c > 0 && c < 1e8 ? c : null;
     r.respondedAt = new Date().toISOString();
     return r;
   }
@@ -249,11 +296,14 @@ class Store {
     return this.data.workers.map((w) => {
       const b = this.balance(w.id);
       const pending = this.data.receipts.filter((r) => r.workerId === w.id && r.status === 'pending').length;
-      const disputed = this.data.receipts.filter((r) => r.workerId === w.id && r.status === 'wrong').length;
+      const disputed = this.data.receipts.filter((r) => r.workerId === w.id && r.status === 'wrong' && !r.fixedBy).length;
       return Object.assign({}, w, b, { pending, disputed });
     });
   }
 }
+
+// what a worker can say is wrong on a receipt
+const REASONS = ['days', 'acres', 'amount', 'work', 'money', 'other'];
 
 // Show the worker's name in their own script when we know it (e.g. Lakshmi → లక్ష్మి)
 const SCRIPT = { te: /[\u0C00-\u0C7F]/, hi: /[\u0900-\u097F]/, mr: /[\u0900-\u097F]/, ta: /[\u0B80-\u0BFF]/, kn: /[\u0C80-\u0CFF]/, bn: /[\u0980-\u09FF]/ };

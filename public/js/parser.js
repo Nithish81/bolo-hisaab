@@ -195,9 +195,14 @@
       + 'इकसठ 61 बासठ 62 तिरसठ 63 चौंसठ 64 पैंसठ 65 छियासठ 66 सड़सठ 67 अड़सठ 68 उनहत्तर 69 सत्तर 70 इकहत्तर 71 बहत्तर 72 तिहत्तर 73 चौहत्तर 74 पचहत्तर 75 छिहत्तर 76 सतहत्तर 77 अठहत्तर 78 उन्यासी 79 '
       + 'अस्सी 80 इक्यासी 81 बयासी 82 तिरासी 83 चौरासी 84 पचासी 85 छियासी 86 सत्तासी 87 अट्ठासी 88 नवासी 89 नब्बे 90 इक्यानवे 91 बानवे 92 तिरानवे 93 चौरानवे 94 पचानवे 95 छियानवे 96 सत्तानवे 97 अट्ठानवे 98 निन्यानवे 99 '
       + 'डेढ़ 1.5 ढाई 2.5 सवा 1.25',
+    // workers answer receipts in their own language: small tables (1–10, halves) for ta / kn / mr / bn
+    ta: 'ஒன்று 1 ஒரு 1 இரண்டு 2 மூன்று 3 நான்கு 4 ஐந்து 5 ஆறு 6 ஏழு 7 எட்டு 8 ஒன்பது 9 பத்து 10 அரை 0.5 ஒன்றரை 1.5 இரண்டரை 2.5 மூன்றரை 3.5 நான்கரை 4.5',
+    kn: 'ಒಂದು 1 ಎರಡು 2 ಮೂರು 3 ನಾಲ್ಕು 4 ಐದು 5 ಆರು 6 ಏಳು 7 ಎಂಟು 8 ಒಂಬತ್ತು 9 ಹತ್ತು 10 ಅರ್ಧ 0.5 ಒಂದೂವರೆ 1.5 ಎರಡೂವರೆ 2.5 ಮೂರೂವರೆ 3.5',
+    mr: 'दोन 2 पाच 5 सहा 6 नऊ 9 दहा 10 दीड 1.5 अडीच 2.5',
+    bn: 'এক 1 দুই 2 তিন 3 চার 4 পাঁচ 5 ছয় 6 সাত 7 আট 8 দশ 10 দেড় 1.5 আড়াই 2.5',
   };
   const NUM_MULT_NATIVE = 'వంద 100 వందలు 100 వందల 100 నూరు 100 నూట 100 వెయ్యి 1000 వేయి 1000 వేలు 1000 వేల 1000 లక్ష 100000 లక్షలు 100000 లక్షల 100000 '
-    + 'सौ 100 हज़ार 1000 हजार 1000 लाख 100000';
+    + 'सौ 100 हज़ार 1000 हजार 1000 लाख 100000 நூறு 100 ஆயிரம் 1000 ನೂರು 100 ಸಾವಿರ 1000 शंभर 100 একশো 100 হাজার 1000';
   const NUM_UNITS_N = new Map(Object.entries(NUM_UNITS).map(([k, v]) => [norm(k), v]));
   const NUM_MULT_N = new Map(Object.entries(NUM_MULT).map(([k, v]) => [norm(k), v]));
   const pairs = (str) => { const a = str.trim().split(/\s+/), out = []; for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], Number(a[i + 1])]); return out; };
@@ -693,6 +698,16 @@
     return { transcript: text, items: Array.from(items.values()), all, unmatched: unmatched.filter((s) => s.trim()) };
   }
 
+  /** First number said: "రెండున్నర" → 2.5, "రెండు వందలు" → 200, "2.5 ఎకరాలు" → 2.5 */
+  function firstNumber(text) {
+    const m = String(text || '').replace(/(\d),(?=\d{2,3}\b)/g, '$1').match(/\d+(?:\.\d+)?/);
+    if (m && m[0].includes('.') && m[0].length < 8) return Number(m[0]);   // "2.5"
+    const toks = mergeNumbers(classify(tokenize(String(text || '')), buildNameIndex([]), []));
+    const t = toks.find((x) => x.kind === 'num' && x.value > 0);
+    if (t) return t.value;
+    return m ? Number(m[0]) : null;
+  }
+
   /**
    * "Gopal, Hindi, 600" / "గోపాల్ తెలుగు 500 రూపాయలు" → {name, alias, lang, wage}
    */
@@ -761,5 +776,5 @@
     return res;
   }
 
-  return { parse, parsePayments, parseWorkerSpeech, parseWorkSpeech, buildWorkIndex, displayName, transliterateWord, norm, wordKey, matchName, buildNameIndex, tokenize };
+  return { parse, parsePayments, firstNumber, parseWorkerSpeech, parseWorkSpeech, buildWorkIndex, displayName, transliterateWord, norm, wordKey, matchName, buildNameIndex, tokenize };
 });

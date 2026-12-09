@@ -100,3 +100,35 @@ test('payday: pay many at once, bonus does not cut wages, undo restores balance'
   assert.strictEqual((await call('POST', '/api/pay', { items: [{ workerId: a.body.id, amount: 0 }] })).status, 400);
   assert.strictEqual((await call('POST', '/api/pay', { items: [{ workerId: 'nobody', amount: 10 }] })).status, 400);
 });
+
+test('worker says wrong with a reason and the right number; owner fixes it and a new receipt goes out', async () => {
+  const k = (await call('GET', '/api/state')).body.works.find((x) => x.unit === 'acre');
+  const w = await call('POST', '/api/workers', { name: 'Chitti', lang: 'ta', wage: 500 });
+  const d = await call('POST', '/api/days', { date: '2026-12-07', items: [{ workerId: w.body.id, workId: k.id, acres: 3 }] });
+  const tok = d.body.receipts[0].id;
+  await call('POST', '/api/receipts/' + tok + '/respond', { status: 'wrong', reason: 'acres', correct: '2.5', comment: 'மூன்று இல்லை' });
+  let st = (await call('GET', '/api/state')).body;
+  const r = st.receipts.find((x) => x.id === tok);
+  assert.strictEqual(r.reason, 'acres');
+  assert.strictEqual(r.correct, 2.5);
+  assert.strictEqual(r.facts.acres, 3);
+  assert.strictEqual(st.workers.find((x) => x.id === w.body.id).disputed, 1);
+  const before = st.workers.find((x) => x.id === w.body.id).balance;
+  assert.strictEqual(before, 3 * k.rate);
+  // owner fixes: 2.5 acres
+  const fx = await call('POST', '/api/receipts/' + tok + '/fix', { workId: k.id, acres: 2.5, wage: k.rate });
+  assert.strictEqual(fx.status, 200);
+  assert.strictEqual(fx.body.receipt.fixOf, tok);
+  st = (await call('GET', '/api/state')).body;
+  const W = st.workers.find((x) => x.id === w.body.id);
+  assert.strictEqual(W.balance, 2.5 * k.rate);            // old entries cancelled, new ones count
+  assert.strictEqual(W.disputed, 0);                       // fixed → no longer open
+  assert.strictEqual(st.receipts.find((x) => x.id === tok).fixedBy, fx.body.receipt.id);
+  const nv = await call('GET', '/api/receipts/' + fx.body.receipt.id);
+  assert.strictEqual(nv.body.entries[0].acres, 2.5);
+  assert.strictEqual(nv.body.status, 'pending');           // the worker checks the new one
+  // an unknown reason becomes "other"; nonsense numbers are dropped
+  await call('POST', '/api/receipts/' + fx.body.receipt.id + '/respond', { status: 'wrong', reason: 'hack', correct: 'abc', comment: 'x' });
+  const r2 = (await call('GET', '/api/state')).body.receipts.find((x) => x.id === fx.body.receipt.id);
+  assert.deepStrictEqual([r2.reason, r2.correct], ['other', null]);
+});
