@@ -45,7 +45,7 @@
       owes: (a) => `अभी आप पर ${a} रुपये एडवांस बाकी है।`,
       settled: () => `आपका पूरा हिसाब बराबर है।`,
       ask: () => `अगर सही है तो "सही" दबाइए, गलत है तो "गलत" दबाइए।`,
-      correct: 'सही', wrong: 'गलत', listen: 'सुनें', send: 'भेजें',
+      correct: 'सही', wrong: 'गलत', listen: 'सुनें', stop: 'रोकें', tapListen: 'सुनने के लिए यहाँ दबाइए', send: 'भेजें',
       wrongPrompt: 'क्या गलत है? बोलकर बताइए।',
       thanks: 'धन्यवाद! आपका जवाब मालिक तक पहुँच गया।',
       balanceLabel: 'बकाया',
@@ -66,7 +66,7 @@
       owes: (a) => `ఇంకా మీ దగ్గర ${a} రూపాయలు అడ్వాన్స్ మిగిలి ఉంది.`,
       settled: () => `మీ లెక్క మొత్తం సరిపోయింది.`,
       ask: () => `సరైతే "సరి" నొక్కండి, తప్పైతే "తప్పు" నొక్కండి.`,
-      correct: 'సరి', wrong: 'తప్పు', listen: 'వినండి', send: 'పంపండి',
+      correct: 'సరి', wrong: 'తప్పు', listen: 'వినండి', stop: 'ఆపు', tapListen: 'వినడానికి ఇక్కడ నొక్కండి', send: 'పంపండి',
       wrongPrompt: 'ఏం తప్పు? మాట్లాడి చెప్పండి.',
       thanks: 'ధన్యవాదాలు! మీ సమాధానం యజమానికి చేరింది.',
       balanceLabel: 'బాకీ',
@@ -87,7 +87,7 @@
       owes: (a) => `இன்னும் ${a} ரூபாய் முன்பணம் பாக்கி உள்ளது.`,
       settled: () => `உங்கள் கணக்கு முழுவதும் சரியாக உள்ளது.`,
       ask: () => `சரி என்றால் "சரி" அழுத்துங்கள், தவறு என்றால் "தவறு" அழுத்துங்கள்.`,
-      correct: 'சரி', wrong: 'தவறு', listen: 'கேளுங்கள்', send: 'அனுப்பு',
+      correct: 'சரி', wrong: 'தவறு', listen: 'கேளுங்கள்', stop: 'நிறுத்து', tapListen: 'கேட்க இங்கே அழுத்துங்கள்', send: 'அனுப்பு',
       wrongPrompt: 'என்ன தவறு? பேசிச் சொல்லுங்கள்.',
       thanks: 'நன்றி! உங்கள் பதில் முதலாளிக்கு சென்றது.',
       balanceLabel: 'பாக்கி',
@@ -108,7 +108,7 @@
       owes: (a) => `ಇನ್ನೂ ${a} ರೂಪಾಯಿ ಮುಂಗಡ ಬಾಕಿ ಇದೆ.`,
       settled: () => `ನಿಮ್ಮ ಲೆಕ್ಕ ಪೂರ್ತಿ ಸರಿಯಾಗಿದೆ.`,
       ask: () => `ಸರಿ ಇದ್ದರೆ "ಸರಿ" ಒತ್ತಿ, ತಪ್ಪಿದ್ದರೆ "ತಪ್ಪು" ಒತ್ತಿ.`,
-      correct: 'ಸರಿ', wrong: 'ತಪ್ಪು', listen: 'ಕೇಳಿ', send: 'ಕಳುಹಿಸಿ',
+      correct: 'ಸರಿ', wrong: 'ತಪ್ಪು', listen: 'ಕೇಳಿ', stop: 'ನಿಲ್ಲಿಸಿ', tapListen: 'ಕೇಳಲು ಇಲ್ಲಿ ಒತ್ತಿ', send: 'ಕಳುಹಿಸಿ',
       wrongPrompt: 'ಏನು ತಪ್ಪು? ಮಾತನಾಡಿ ತಿಳಿಸಿ.',
       thanks: 'ಧನ್ಯವಾದಗಳು! ನಿಮ್ಮ ಉತ್ತರ ಮಾಲೀಕರಿಗೆ ತಲುಪಿದೆ.',
       balanceLabel: 'ಬಾಕಿ',
@@ -129,7 +129,7 @@
       owes: (a) => `अजून ${a} रुपये ॲडव्हान्स बाकी आहे.`,
       settled: () => `तुमचा पूर्ण हिशोब बरोबर झाला आहे.`,
       ask: () => `बरोबर असेल तर "बरोबर" दाबा, चूक असेल तर "चूक" दाबा.`,
-      correct: 'बरोबर', wrong: 'चूक', listen: 'ऐका', send: 'पाठवा',
+      correct: 'बरोबर', wrong: 'चूक', listen: 'ऐका', stop: 'थांबवा', tapListen: 'ऐकण्यासाठी इथे दाबा', send: 'पाठवा',
       wrongPrompt: 'काय चूक आहे? बोलून सांगा.',
       thanks: 'धन्यवाद! तुमचे उत्तर मालकांपर्यंत पोहोचले.',
       balanceLabel: 'बाकी',
@@ -150,7 +150,7 @@
       owes: (a) => `এখনও ${a} টাকা অগ্রিম বাকি আছে।`,
       settled: () => `আপনার পুরো হিসাব মিটে গেছে।`,
       ask: () => `ঠিক হলে "ঠিক" চাপুন, ভুল হলে "ভুল" চাপুন।`,
-      correct: 'ঠিক', wrong: 'ভুল', listen: 'শুনুন', send: 'পাঠান',
+      correct: 'ঠিক', wrong: 'ভুল', listen: 'শুনুন', stop: 'থামান', tapListen: 'শুনতে এখানে চাপুন', send: 'পাঠান',
       wrongPrompt: 'কী ভুল? বলে জানান।',
       thanks: 'ধন্যবাদ! আপনার উত্তর মালিকের কাছে পৌঁছেছে।',
       balanceLabel: 'পাওনা',
@@ -171,7 +171,7 @@
       owes: (a) => `You still have ${a} rupees of advance to adjust.`,
       settled: () => `Your account is fully settled.`,
       ask: () => `If this is right press "Correct", if not press "Wrong".`,
-      correct: 'Correct', wrong: 'Wrong', listen: 'Listen', send: 'Send',
+      correct: 'Correct', wrong: 'Wrong', listen: 'Listen', stop: 'Stop', tapListen: 'Tap here to listen', send: 'Send',
       wrongPrompt: 'What is wrong? Tell us by speaking.',
       thanks: 'Thank you! Your answer has reached the employer.',
       balanceLabel: 'Due',
@@ -179,6 +179,7 @@
   };
 
   function fmtAmt(n) { return Math.round(Number(n) || 0).toLocaleString('en-IN'); }
+  const fmtAmt0 = fmtAmt;
 
   function fmtDate(iso, lang) {
     try {
@@ -192,8 +193,10 @@
    * entries: [{type:'work'|'advance'|'payment', units, amount}]
    * balance: running balance after these entries (positive = owed to worker)
    */
-  function receiptLines(lang, { name, date, entries, balance }) {
+  function receiptLines(lang, { name, date, entries, balance }, opts) {
     const t = T[lang] || T.en;
+    // spoken: amounts as words people use; on screen: digits
+    const fmtAmt = opts && opts.spoken ? (a) => amountWords(a, lang, { oblique: true }) : fmtAmt0;
     const lines = [t.hello(name)];
     if (date) lines.push(t.dateLine(fmtDate(date, lang)));
     for (const e of entries) {
@@ -216,6 +219,84 @@
     return lines;
   }
 
+  // ---------- Amounts the way people say them (so every voice says "పదిహేను వందలు", not "వెయ్యి ఐదు వందలు") ----------
+  const TE_U = ['', 'ఒకటి', 'రెండు', 'మూడు', 'నాలుగు', 'ఐదు', 'ఆరు', 'ఏడు', 'ఎనిమిది', 'తొమ్మిది', 'పది', 'పదకొండు', 'పన్నెండు', 'పదమూడు', 'పద్నాలుగు', 'పదిహేను', 'పదహారు', 'పదిహేడు', 'పద్దెనిమిది', 'పందొమ్మిది'];
+  const TE_T = { 2: 'ఇరవై', 3: 'ముప్పై', 4: 'నలభై', 5: 'యాభై', 6: 'అరవై', 7: 'డెబ్బై', 8: 'ఎనభై', 9: 'తొంభై' };
+  const TE_PRE = ['', 'ఒక', 'రెండు', 'మూడు', 'నాలుగు', 'ఐదు', 'ఆరు', 'ఏడు', 'ఎనిమిది', 'తొమ్మిది'];
+  function te99(n) { if (n < 20) return TE_U[n]; const t = Math.floor(n / 10), u = n % 10; return TE_T[t] + (u ? ' ' + TE_U[u] : ''); }
+  function teCount(n) { return n < 10 ? TE_PRE[n] : te99(n); }      // "రెండు వందలు", "పది వేలు"
+  function teWords(n) {
+    if (n === 0) return 'సున్నా';
+    const parts = [];
+    const lakh = Math.floor(n / 100000); n %= 100000;
+    if (lakh) parts.push(n ? (lakh === 1 ? 'లక్షా' : teCount(lakh) + ' లక్షల') : (lakh === 1 ? 'లక్ష' : teCount(lakh) + ' లక్షలు'));
+    // 1,100 – 1,999 is said in hundreds: "పదిహేను వందలు", "పన్నెండు వందల యాభై"
+    if (!lakh && n >= 1100 && n < 2000 && Math.floor(n / 100) % 10) {
+      const h = Math.floor(n / 100), r = n % 100;
+      parts.push(r ? te99(h) + ' వందల ' + te99(r) : te99(h) + ' వందలు');
+      return parts.join(' ');
+    }
+    const th = Math.floor(n / 1000); n %= 1000;
+    if (th) parts.push(n ? (th === 1 ? 'వెయ్యి' : teCount(th) + ' వేల') : (th === 1 ? 'వెయ్యి' : teCount(th) + ' వేలు'));
+    const h = Math.floor(n / 100); n %= 100;
+    if (h) parts.push(n ? (h === 1 ? 'నూట' : TE_PRE[h] + ' వందల') : (h === 1 ? 'వంద' : TE_PRE[h] + ' వందలు'));
+    if (n) parts.push(te99(n));
+    return parts.join(' ');
+  }
+
+  const HI_99 = ('शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस '
+    + 'तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ '
+    + 'साठ इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उन्यासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी '
+    + 'नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे').split(' ');
+  function hiWords(n) {
+    if (n === 0) return HI_99[0];
+    const parts = [];
+    const lakh = Math.floor(n / 100000); n %= 100000;
+    if (lakh) parts.push(HI_99[lakh] + ' लाख');
+    if (!lakh && n >= 1100 && n < 2000 && Math.floor(n / 100) % 10) {   // "पंद्रह सौ", "बारह सौ पचास"
+      const h = Math.floor(n / 100), r = n % 100;
+      return HI_99[h] + ' सौ' + (r ? ' ' + HI_99[r] : '');
+    }
+    const th = Math.floor(n / 1000); n %= 1000;
+    if (th) parts.push(HI_99[th] + ' हज़ार');
+    const h = Math.floor(n / 100); n %= 100;
+    if (h) parts.push(HI_99[h] + ' सौ');
+    if (n) parts.push(HI_99[n]);
+    return parts.join(' ');
+  }
+
+  const EN_U = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+  const EN_T = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  function en99(n) { return n < 20 ? EN_U[n] : EN_T[Math.floor(n / 10)] + (n % 10 ? ' ' + EN_U[n % 10] : ''); }
+  function enWords(n) {
+    if (n === 0) return 'zero';
+    const parts = [];
+    const lakh = Math.floor(n / 100000); n %= 100000;
+    if (lakh) parts.push(en99(lakh) + ' lakh');
+    if (!lakh && n >= 1100 && n < 2000 && Math.floor(n / 100) % 10) {   // "fifteen hundred"
+      const r = n % 100;
+      return en99(Math.floor(n / 100)) + ' hundred' + (r ? ' ' + en99(r) : '');
+    }
+    const th = Math.floor(n / 1000); n %= 1000;
+    if (th) parts.push(en99(th) + ' thousand');
+    const h = Math.floor(n / 100); n %= 100;
+    if (h) parts.push(EN_U[h] + ' hundred');
+    if (n) parts.push(en99(n));
+    return parts.join(' ');
+  }
+
+  /** 1500 → "పదిహేను వందలు" / "पंद्रह सौ" / "fifteen hundred"; other languages keep digits ("1,500") */
+  function amountWords(amount, lang, opts) {
+    const n = Math.round(Math.abs(Number(amount) || 0));
+    if (n >= 10000000) return fmtAmt(n);
+    // before "రూపాయలు" Telugu joins the last word: "పదిహేను వందల రూపాయలు", "రెండు వేల రూపాయలు"
+    if (lang === 'te' && opts && opts.oblique) return teWords(n).replace(/వందలు$/, 'వందల').replace(/వేలు$/, 'వేల').replace(/లక్షలు$/, 'లక్షల');
+    if (lang === 'te') return teWords(n);
+    if (lang === 'hi') return hiWords(n);
+    if (lang === 'en') return enWords(n);
+    return fmtAmt(n);
+  }
+
   function ui(lang) { return T[lang] || T.en; }
 
   // Work name in the reader's language; work types typed by the employer fall back to what was typed
@@ -224,5 +305,5 @@
     return names[lang] || names.en || names.te || Object.values(names)[0] || '';
   }
 
-  return { LANGS, SPEECH_ONLY, receiptLines, ui, fmtAmt, fmtDate, workName };
+  return { LANGS, SPEECH_ONLY, receiptLines, ui, fmtAmt, fmtDate, workName, amountWords };
 });

@@ -213,3 +213,33 @@ test('payday speech: who was paid how much, full balance, bonus, everyone', () =
   assert.strictEqual(r.items.length, 0);
   assert.deepStrictEqual(r.unmatched, ['Gopal 500']);
 });
+
+test('amounts said as words, in Telugu, Hindi and English, every way people say them', () => {
+  const P = require('../public/js/parser.js');
+  const ws = [{ id: 'r', name: 'Raju', aliases: ['రాజు', 'राजू'] }];
+  const cases = [['రాజుకి పదిహేను వందలు ఇచ్చాను', 1500], ['రాజుకి పన్నెండు వందలు', 1200], ['రాజుకి పదమూడు వందలు', 1300], ['రాజుకి రెండు వేల ఐదు వందలు', 2500],
+    ['రాజుకి 2 వేల 500', 2500], ['రాజుకి వెయ్యిన్నర', 1500], ['రాజుకి నూట యాభై', 150], ['రాజుకి రెండున్నర వేలు', 2500], ['రాజుకి పదిహేను వందల యాభై', 1550],
+    ['रాజు को पंद्रह सौ', 1500], ['राजू को पच्चीस सौ', 2500], ['राजू को साढ़े तीन सौ', 350], ['राजू को डेढ़ हज़ार', 1500], ['राजू को एक सौ साठ', 160], ['राजू को सात सौ', 700],
+    ['Raju fifteen hundred', 1500], ['Raju twenty-five thousand', 25000], ['Raju two thousand five hundred', 2500]];
+  for (const [s, v] of cases) assert.strictEqual(P.parsePayments(s, ws).items[0].amount, v, s);
+  // "with" is not a number
+  const r = P.parse('राजू के साथ आया', [{ id: 'r', name: 'Raju', aliases: ['राजू'] }]);
+  assert.strictEqual(r.items[0].payment, 0);
+});
+
+test('amounts spoken back the way people say them, and they parse back to the same number', () => {
+  const I = require('../public/js/i18n.js');
+  const P = require('../public/js/parser.js');
+  assert.strictEqual(I.amountWords(1500, 'te'), 'పదిహేను వందలు');
+  assert.strictEqual(I.amountWords(1300, 'te'), 'పదమూడు వందలు');
+  assert.strictEqual(I.amountWords(1500, 'te', { oblique: true }), 'పదిహేను వందల');
+  assert.strictEqual(I.amountWords(2500, 'te'), 'రెండు వేల ఐదు వందలు');
+  assert.strictEqual(I.amountWords(1500, 'hi'), 'पंद्रह सौ');
+  assert.strictEqual(I.amountWords(1500, 'en'), 'fifteen hundred');
+  assert.strictEqual(I.amountWords(1500, 'ta'), '1,500');
+  for (let n = 10; n <= 300000; n += (n < 3000 ? 10 : n < 20000 ? 250 : 5000)) {
+    for (const l of ['te', 'hi', 'en']) assert.strictEqual(P.parsePayments('Raju ' + I.amountWords(n, l), [{ id: 'r', name: 'Raju' }]).items[0].amount, n, l + ' ' + n);
+  }
+  const spoken = I.receiptLines('te', { name: 'రాజు', entries: [{ type: 'payment', amount: 1500 }], balance: 200 }, { spoken: true }).join(' ');
+  assert.ok(spoken.includes('పదిహేను వందల రూపాయలు'), spoken);
+});

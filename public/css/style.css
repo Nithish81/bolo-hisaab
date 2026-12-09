@@ -523,7 +523,7 @@ body.lang-switch #app { animation: langfade .4s var(--ease); }
 .pay-other .rupee-in input { width: 100%; }
 .chk { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .chk input { width: 20px; height: 20px; accent-color: var(--green); }
-.pay-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "av who amt rm" "av opt opt opt"; align-items: center; column-gap: 10px; row-gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.pay-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; grid-template-areas: "av who amt mic rm" "av opt opt opt opt"; align-items: center; column-gap: 10px; row-gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .pay-line > .avatar { grid-area: av; align-self: start; }
 .pay-line > .grow { grid-area: who; }
 .pay-line > .rupee-in { grid-area: amt; }
@@ -546,10 +546,21 @@ body.lang-switch #app { animation: langfade .4s var(--ease); }
   .pay-hero { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .pay-total { text-align: center; }
   .pay-total .huge { font-size: 2.2rem; }
-  .pay-line { grid-template-areas: "av who who rm" "av amt amt amt" "av opt opt opt"; }
+  .pay-line { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "av who who rm" "av amt amt mic" "av opt opt opt"; }
   .pay-line > .rupee-in input { width: 100%; }
   .pay-line > .rupee-in { width: 100%; }
   .pay-go-row { flex-direction: column-reverse; align-items: stretch; }
   .pay-go-row .btn { justify-content: center; }
 }
 input.need { border-color: var(--wait); box-shadow: 0 0 0 3px var(--wait-bg); }
+
+/* =====================  voice fixes  ===================== */
+.over-text { color: var(--bad); font-weight: 700; }
+.row-mic { border: 0; background: #e3efe8; border-radius: 50%; width: 40px; height: 40px; flex: none; cursor: pointer; font-size: 1rem; display: grid; place-items: center; }
+.row-mic.listening { background: var(--bad); color: #fff; animation: rowpulse 1s ease-in-out infinite; }
+@keyframes rowpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(192,57,43,.45); } 50% { box-shadow: 0 0 0 8px rgba(192,57,43,0); } }
+.pay-line > .row-mic { grid-area: mic; }
+.btn.listen.nudge { animation: nudge 1.1s ease-in-out infinite; }
+@keyframes nudge { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(246,196,83,.7); } 50% { transform: scale(1.03); box-shadow: 0 0 0 12px rgba(246,196,83,0); } }
+.speaking[data-stop-label] { background: var(--ink) !important; color: #fff !important; border-color: var(--ink) !important; }
+@media (prefers-reduced-motion: reduce) { .row-mic.listening, .btn.listen.nudge { animation: none; } }

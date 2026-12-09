@@ -11,7 +11,7 @@
   const { parse } = window.BoloParser;
   const I18N = window.BoloI18n;
   const UI = window.BoloUI;
-  const { Listener, speak, stopSpeaking, hasVoice } = window.BoloVoice;
+  const { Listener, speak, stopSpeaking, hasVoice, toggleSpeak } = window.BoloVoice;
 
   const $app = document.getElementById('app');
   const listener = new Listener();
@@ -30,6 +30,52 @@
   const lang = () => (state && state.settings.employerLang) || 'te';
   const T = (key, ...args) => UI.t(lang(), key, ...args);
   const uiDate = (iso) => I18N.fmtDate(iso, UI.uiLang(lang()));
+  // amounts the way people say them: "పదిహేను వందలు" (sayAmt) / "పదిహేను వందల రూపాయలు" (sayRs, before the word rupees)
+  const sayAmt = (n) => I18N.amountWords(n, UI.uiLang(lang()));
+  const sayRs = (n) => I18N.amountWords(n, UI.uiLang(lang()), { oblique: true });
+
+  // One button = Play while quiet, Stop while talking
+  function speakToggle(btn, text, l) {
+    return toggleSpeak(btn, () => ({ text, lang: l, useServer: !!(state && state.ai.tts.enabled) }), T('stop')).then((r) => { voiceFail(r); return r; });
+  }
+
+  // ---------- choosing among the engine's guesses ----------
+  // The engine gives up to 5 guesses per phrase. Pick the one that makes sense here:
+  // names we know, amounts close to what is owed, round amounts. Ties go to the engine's own order.
+  function pickBest(alts, scorer, prefix) {
+    let best = 0, bestScore = -Infinity;
+    alts.forEach((a, i) => {
+      let sc = -Infinity;
+      try { sc = scorer(((prefix || '') + ' ' + a).trim()) - i * 0.6; } catch (e) { /* ignore */ }
+      if (sc > bestScore) { bestScore = sc; best = i; }
+    });
+    return best;
+  }
+  function amountSense(amount, w, kind) {
+    if (!amount) return 0;
+    let s = amount % 50 === 0 ? 1 : -1;
+    const due = w ? Math.max(0, w.balance) : 0;
+    const wage = (w && w.wage) || 500;
+    if (kind === 'pay') {
+      if (due && amount <= due) s += 3;
+      else if (due && amount > due * 2) s -= 4;
+      else if (!due && amount > wage * 10) s -= 3;
+    } else if (amount > wage * 10) s -= 3;
+    return s;
+  }
+  function scorePay(text) {
+    const r = window.BoloParser.parsePayments(text, state.workers);
+    let s = r.items.length * 10 - r.unmatched.length * 6 + (r.all ? 8 : 0);
+    for (const it of r.items) s += it.amount == null ? 2 : amountSense(it.amount, workerById(it.workerId), 'pay');
+    return s;
+  }
+  function scoreDay(text) {
+    const active = state.workers.filter((w) => w.active !== false);
+    const r = parse(text, active, { works: state.works, categories: state.categories });
+    let s = r.items.length * 8 + (r.allPresent ? 8 : 0) - r.unmatched.length * 5 - r.newNames.length * 3;
+    for (const it of r.items) { const w = workerById(it.workerId); s += amountSense(it.advance, w, 'adv') + amountSense(it.payment, w, 'pay'); }
+    return s;
+  }
 
   async function api(method, url, body) {
     const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -81,8 +127,8 @@
 
   function speechCode(lang2) { return (I18N.LANGS[lang2] || I18N.SPEECH_ONLY[lang2] || { speech: 'en-IN' }).speech; }
 
-  function receiptText(view) {
-    return I18N.receiptLines(view.worker.lang, { name: view.worker.name, date: view.date, entries: view.entries, balance: view.balanceAfter });
+  function receiptText(view, spoken) {
+    return I18N.receiptLines(view.worker.lang, { name: view.worker.name, date: view.date, entries: view.entries, balance: view.balanceAfter }, { spoken });
   }
 
   function whatsappLink(phone, text) {
@@ -177,7 +223,7 @@
     return el.getAttribute('aria-label') || el.getAttribute('title') || '';
   }
 
-  async function speakField(el) {
+  async function speakField(el, btn) {
     const ul = UI.uiLang(lang());
     const label = fieldLabel(el);
     let value = el.tagName === 'SELECT' ? (el.selectedOptions[0] ? el.selectedOptions[0].text : '') : el.value;
@@ -189,6 +235,7 @@
       return voiceFail(r);
     }
     if (label) await speak(label, detectLang(label, ul), { useServer: state && state.ai.tts.enabled });
+    if (btn && !btn.classList.contains('speaking')) return;   // Stop was tapped between label and value
     if (value) voiceFail(await speak(value, vLang, { useServer: state && state.ai.tts.enabled }));
   }
 
@@ -202,7 +249,13 @@
       b.title = T('listen_field');
       b.setAttribute('aria-label', T('listen_field'));
       b.textContent = '🔊';
-      b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); b.classList.add('speaking'); speakField(el).finally(() => b.classList.remove('speaking')); };
+      b.onclick = (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        if (b.classList.contains('speaking')) { stopSpeaking(); b.classList.remove('speaking'); return; }
+        stopSpeaking();
+        b.classList.add('speaking');
+        speakField(el, b).finally(() => b.classList.remove('speaking'));
+      };
       if (el.tagName === 'TEXTAREA') { el.parentElement.classList.add('has-spk'); b.classList.add('spk-corner'); el.after(b); return; }
       const wrap = document.createElement('span');
       wrap.className = 'spk-wrap' + (el.classList.contains('inline-num') ? ' inline' : '');
@@ -391,6 +444,7 @@
       $bubble.classList.remove('empty');
       const ok = listener.start(speechCode($lang.value), {
         initial: $t.value,
+        pick: (alts, prefix) => pickBest(alts, scoreDay, prefix),
         onText: (full, interim) => { $t.value = full.replace(/,\s*$/, ''); $interim.textContent = interim; transcript = $t.value; grow(); },
         onEnd: (full) => {
           setListening(false); $interim.textContent = '';
@@ -455,12 +509,57 @@
     readBack(true);
   }
 
+  // ---------- 🎙️ on one row: say just the new amount (or the right name) for that person ----------
+  function rowListen(btn, apply) {
+    if (!Listener.supported()) { toast(T('mic_hint_nomic'), 'warn'); return; }
+    if (listener.active) { listener.stop(); return; }
+    stopSpeaking();
+    toast(T('row_hint'));
+    const ok = listener.start(speechCode(lang()), {
+      pick: btn.dataset.pick === 'pay' ? (alts) => pickBest(alts, scorePay) : undefined,
+      onText: (full, interim) => { btn.title = (full + ' ' + interim).trim(); },
+      onEnd: (full) => { btn.classList.remove('listening'); buzz(); if (full) apply(full); },
+      onError: (e) => { btn.classList.remove('listening'); if (e === 'not-allowed') toast(T('mic_blocked'), 'warn'); else if (e === 'no-speech') toast(T('no_speech'), 'warn'); },
+    });
+    if (ok) { btn.classList.add('listening'); buzz(); chime(true); }
+  }
+
+  function fixDayRow(i, text) {
+    const it = draft.items[i];
+    if (!it) return;
+    const active = state.workers.filter((w) => w.active !== false);
+    const opts = { works: state.works, categories: state.categories };
+    // only another worker's name said → it was the wrong person
+    const whole = parse(text, active, opts);
+    const other = whole.items.length === 1 && whole.items[0].workerId !== it.workerId ? whole.items[0] : null;
+    if (other && !draft.items.some((x) => x.workerId === other.workerId)) {
+      const w = workerById(other.workerId);
+      it.workerId = w.id; it.name = w.name; it.lang = w.lang;
+      if (!workById(it.workId)) it.wage = w.wage;
+    }
+    const w = workerById(it.workerId);
+    const x = parse((w ? w.name : it.name) + ' ' + text, w ? [w] : [], opts).items[0];
+    if (x) {
+      if (x.work !== null && !(other && x.work === 1 && !/\d/.test(text))) it.work = x.work;
+      if (x.workId && x.workId !== it.workId) { it.workId = x.workId; const k = workById(x.workId); if (k) it.wage = k.rate; }
+      if (x.acres) it.acres = x.acres;
+      if (x.advance) it.advance = x.advance;
+      if (x.payment) it.payment = x.payment;
+      it.flags = (x.flags || []).filter((f) => f !== 'corrected');
+    }
+    renderReview();
+    const line = readBackLines(true, [it]).slice(1, -1).join(' ');
+    toast(T('row_fixed', readBackLines(false, [it]).slice(1, -1).join(' ')));
+    if (line) speak(line, UI.uiLang(lang()), { useServer: state.ai.tts.enabled });
+  }
+
   // ---------- spoken read-back in the employer's language ----------
-  function readBackLines() {
+  function readBackLines(spoken, items) {
     const l = UI.uiLang(lang());
-    return UI.readBack(l, draft.items.map((it) => {
+    const amt = (n) => (n ? (spoken ? sayRs(n) : I18N.fmtAmt(n)) : 0);
+    return UI.readBack(l, (items || draft.items).map((it) => {
       const k = workById(it.workId);
-      return { name: nameIn(workerById(it.workerId), l) || it.name, work: it.work, advance: it.advance, payment: it.payment, workName: k ? I18N.workName(k.names, l) : '', acres: k && k.unit === 'acre' ? it.acres : 0 };
+      return { name: nameIn(workerById(it.workerId), l) || it.name, work: it.work, advance: amt(it.advance), payment: amt(it.payment), workName: k ? I18N.workName(k.names, l) : '', acres: k && k.unit === 'acre' ? it.acres : 0 };
     }));
   }
 
@@ -469,13 +568,11 @@
     const l = UI.uiLang(lang());
     if (auto && !hasVoice(l) && !state.ai.tts.enabled) return; // stay quiet when no voice; the button still explains
     const btn = document.getElementById('hearBack');
-    // tapping the button while it talks stops it
-    if (!auto && btn && btn.classList.contains('speaking')) { stopSpeaking(); btn.classList.remove('speaking'); return; }
+    if (!auto && btn) return speakToggle(btn, readBackLines(true).join(' '), l);   // tap again = Stop
     if (btn) btn.classList.add('speaking');
-    const res = await speak(readBackLines().join(' '), l, { useServer: state.ai.tts.enabled });
+    await speak(readBackLines(true).join(' '), l, { useServer: state.ai.tts.enabled });
     const b2 = document.getElementById('hearBack');
     if (b2) b2.classList.remove('speaking');
-    if (!auto) voiceFail(res);
   }
 
   // ---------- step 2: check ----------
@@ -551,6 +648,7 @@
                 ${avatar(it.name)}
                 <div class="grow"><strong>${esc(it.name)}</strong><div class="tiny muted">₹<input class="inline-num no-speak" type="number" min="0" step="10" data-i="${i}" data-f="wage" value="${it.wage}">${esc(workById(it.workId) && workById(it.workId).unit === 'acre' ? T('per_acre') : T('per_day'))}</div></div>
                 <div class="earned">${rupees(itemEarned(it))}</div>
+                <button class="row-mic" data-rowmic="${i}" title="${esc(T('row_mic'))}" aria-label="${esc(T('row_mic'))}">🎙️</button>
                 <button class="icon-btn" data-remove="${i}" title="✕">✕</button>
               </div>
               ${state.works.length ? `<select class="work-sel" data-i="${i}" data-wsel="1" aria-label="${esc(T('work'))}">${workOptions(it.workId, T('no_work'))}</select>` : ''}
@@ -580,6 +678,9 @@
         </div>
       </div>`;
 
+    $r.querySelectorAll('[data-rowmic]').forEach((b) => {
+      b.onclick = () => rowListen(b, (text) => fixDayRow(Number(b.dataset.rowmic), text));
+    });
     $r.querySelectorAll('[data-f]').forEach((el) => {
       el.onchange = () => {
         const it = draft.items[Number(el.dataset.i)];
@@ -726,11 +827,9 @@
   function wireReceiptRows(root) {
     root.querySelectorAll('[data-play]').forEach((b) => {
       b.onclick = async () => {
+        if (b.classList.contains('speaking')) { stopSpeaking(); return; }
         const v = await api('GET', '/api/receipts/' + b.dataset.play);
-        b.classList.add('speaking');
-        const res = await speak(receiptText(v).join(' '), v.worker.lang, { useServer: state.ai.tts.enabled });
-        b.classList.remove('speaking');
-        voiceFail(res);
+        speakToggle(b, receiptText(v, true).join(' '), v.worker.lang);
       };
     });
     root.querySelectorAll('[data-copy]').forEach((b) => {
@@ -1252,7 +1351,7 @@
         await refresh();
         await renderWorker(id);
         const r = out.receipts[0];
-        if (r) { const v = await api('GET', '/api/receipts/' + r.id); speak(receiptText(v).join(' '), v.worker.lang, { useServer: state.ai.tts.enabled }); }
+        if (r) { const v = await api('GET', '/api/receipts/' + r.id); speak(receiptText(v, true).join(' '), v.worker.lang, { useServer: state.ai.tts.enabled }); }
       } catch (e) { toast(e.message, 'warn'); }
     };
     const edit = document.getElementById('editWorker');
@@ -1298,7 +1397,7 @@
       ${open ? `<form class="pay-other" data-form="${w.id}">
         <label class="field">${esc(T('amount'))} <span class="rupee-in">₹<input name="amount" type="number" inputmode="numeric" min="1" step="1" value="${suggest}" required></span></label>
         <label class="chk"><input type="checkbox" name="bonus" class="no-speak"> ${esc(T('is_bonus'))}</label>
-        <div class="tiny warn-text" data-over></div>
+        <div class="tiny over-text" data-over></div>
         <button class="btn primary">💸 ${esc(T('pay_full', rupees(suggest)))}</button>
       </form>` : ''}
     </div>`;
@@ -1369,7 +1468,8 @@
       const sync = () => {
         const a = Math.round(Number(f.amount.value) || 0);
         btn.textContent = '💸 ' + T('pay_full', rupees(a));
-        over.textContent = !f.bonus.checked && w.balance > 0 && a > w.balance ? T('more_than_due', rupees(a - w.balance)) : '';
+        const op = overpay({ workerId: w.id, amount: a, bonus: f.bonus.checked });
+        over.textContent = op ? '⚠️ ' + op.screen : '';
       };
       f.amount.oninput = sync; f.bonus.onchange = sync; sync();
       f.onsubmit = (ev) => {
@@ -1390,6 +1490,7 @@
       if (listener.active) { listener.stop(); return; }
       stopSpeaking();
       const ok = listener.start(speechCode(lang()), {
+        pick: (alts, prefix) => pickBest(alts, scorePay, prefix),
         onText: (full, interim) => { $heard.textContent = '“' + (full + ' ' + interim).trim() + '”'; },
         onEnd: (full) => { setListening(false); if (full) understandPay(full); },
         onError: (e) => { setListening(false); if (e === 'not-allowed') toast(T('mic_blocked'), 'warn'); else if (e === 'no-speech') toast(T('no_speech'), 'warn'); else if (e !== 'aborted') toast(T('voice_err') + e, 'warn'); },
@@ -1419,6 +1520,18 @@
     readBackPay(true);
   }
 
+  // "రాజుకి మీరు ఇవ్వాల్సింది పదమూడు వందలు, కానీ పదిహేను వందలు ఇస్తున్నారు. రెండు వందలు అడ్వాన్స్‌కి వెళ్తుంది."
+  function overpay(it) {
+    const w = workerById(it.workerId);
+    const a = Math.round(Number(it.amount) || 0);
+    if (!w || it.bonus || !a) return null;
+    const l = UI.uiLang(lang());
+    const name = nameIn(w, l);
+    if (w.balance > 0 && a > w.balance) return { screen: T('more_than_due', rupees(a - w.balance)), say: T('over_say', name, sayAmt(w.balance), sayAmt(a), sayAmt(a - w.balance)) };
+    if (w.balance <= 0) return { screen: T('adv_say', w.name, rupees(a)), say: T('adv_say', name, sayAmt(a)) };
+    return null;
+  }
+
   const draftTotal = () => pay.draft.items.reduce((s, it) => s + (Math.round(Number(it.amount)) || 0), 0);
 
   function renderPayDraft() {
@@ -1435,11 +1548,12 @@
             <div class="tiny muted">${esc(w.balance >= 0 ? T('due_worker') : T('adv_cover', '').trim())} ${rupees(Math.abs(w.balance))}</div>
           </div>
           <span class="rupee-in">₹<input type="number" inputmode="numeric" min="0" value="${it.amount || ''}" data-amt aria-label="${esc(T('amount'))}"></span>
+          <button class="row-mic" data-rowmic="${i}" data-pick="pay" title="${esc(T('row_mic'))}" aria-label="${esc(T('row_mic'))}">🎙️</button>
           <button class="icon-btn" data-rm aria-label="${esc(T('remove'))}" title="${esc(T('remove'))}">✕</button>
           <div class="pay-opt">
             ${it.full ? `<span class="pill ok">✓ ${esc(T('full_tag'))}</span>` : ''}
             <label class="chk tiny" title="${esc(T('is_bonus'))}"><input type="checkbox" class="no-speak" data-bonus ${it.bonus ? 'checked' : ''}> 🎁 ${esc(T('bonus_l'))}</label>
-            <span class="tiny warn-text" data-over></span>
+            <span class="tiny over-text" data-over></span>
           </div>
         </div>`;
       }).join('')}
@@ -1460,17 +1574,18 @@
         const w = workerById(it.workerId) || { balance: 0 };
         const amtIn = row.querySelector('[data-amt]');
         amtIn.classList.toggle('need', !(Number(it.amount) > 0));
-        row.querySelector('[data-over]').textContent = !(Number(it.amount) > 0) ? T('enter_amt')
-          : !it.bonus && w.balance > 0 && it.amount > w.balance ? T('more_than_due', rupees(it.amount - w.balance)) : '';
+        const op = overpay(it);
+        row.querySelector('[data-over]').textContent = !(Number(it.amount) > 0) ? T('enter_amt') : op ? '⚠️ ' + op.screen : '';
       });
     };
     $r.querySelectorAll('.pay-line').forEach((row) => {
       const it = d.items[Number(row.dataset.i)];
       row.querySelector('[data-amt]').oninput = (ev) => { it.amount = Math.round(Number(ev.target.value) || 0); if (it.full) { it.full = false; const pill = row.querySelector('.pay-opt .pill'); if (pill) pill.remove(); } sync(); };
       row.querySelector('[data-bonus]').onchange = (ev) => { it.bonus = ev.target.checked; sync(); };
+      row.querySelector('[data-rowmic]').onclick = (ev) => rowListen(ev.currentTarget, (text) => fixPayRow(Number(row.dataset.i), text));
       row.querySelector('[data-rm]').onclick = () => { d.items.splice(Number(row.dataset.i), 1); if (!d.items.length) pay.draft = null; renderPayday(); };
     });
-    document.getElementById('payBack').onclick = () => readBackPay(false);
+    document.getElementById('payBack').onclick = (ev) => readBackPay(false, ev.currentTarget);
     document.getElementById('payDiscard').onclick = () => { stopSpeaking(); pay.draft = null; renderPayday(); };
     $go.onclick = () => payNow(d.items.map((it) => ({ workerId: it.workerId, amount: it.amount, bonus: it.bonus })), d.transcript, $go);
     sync();
@@ -1492,6 +1607,7 @@
     if (btn) btn.disabled = true;
     stopSpeaking();
     const l = UI.uiLang(lang());
+    const warnings = transcript ? [] : items.map(overpay).filter(Boolean).map((o) => o.say);   // voice drafts already said it
     const tx = transcript || T('pay_tx', items.map((it) => `${(workerById(it.workerId) || {}).name} ${rupees(it.amount)}${it.bonus ? ' (' + T('bonus_l') + ')' : ''}`).join(', '));
     try {
       const out = await api('POST', '/api/pay', { date: today(), transcript: tx, lang: speechCode(l), items });
@@ -1502,6 +1618,7 @@
       await refresh();
       renderPayday();
       const dayId = out.day.id;
+      if (warnings.length) speak(warnings.join(' '), l, { useServer: state.ai.tts.enabled });
       toast(T('paid_toast', rupees(total)), 'ok', {
         label: T('undo'),
         run: async () => {
@@ -1515,29 +1632,57 @@
     } catch (e) { if (btn) btn.disabled = false; toast(e.message, 'warn'); }
   }
 
-  async function readBackPay(auto) {
+  function payLines(items) {
+    const l = UI.uiLang(lang());
+    const lines = [];
+    for (const it of items) {
+      lines.push(T('rb_pay_line', nameIn(workerById(it.workerId), l), sayRs(it.amount || 0)) + (it.bonus ? ', ' + T('bonus_l') : '') + '.');
+      const op = overpay(it);
+      if (op) lines.push(op.say);
+    }
+    return lines;
+  }
+
+  async function readBackPay(auto, btn) {
     if (!pay.draft) return;
     const l = UI.uiLang(lang());
+    const text = [T('rb_pay_start')].concat(payLines(pay.draft.items), [T('rb_pay_end')]).join(' ');
+    if (btn) return speakToggle(btn, text, l);
     if (auto && !hasVoice(l) && !state.ai.tts.enabled) return;
-    const lines = [T('rb_pay_start')].concat(pay.draft.items.map((it) => T('rb_pay_line', nameIn(workerById(it.workerId), l), I18N.fmtAmt(it.amount || 0)) + (it.bonus ? ', ' + T('bonus_l') : '') + '.'), [T('rb_pay_end')]);
-    const res = await speak(lines.join(' '), l, { useServer: state.ai.tts.enabled });
-    if (!auto) voiceFail(res);
+    await speak(text, l, { useServer: state.ai.tts.enabled });
+  }
+
+  function fixPayRow(i, text) {
+    const d = pay.draft;
+    const it = d && d.items[i];
+    if (!it) return;
+    const r = window.BoloParser.parsePayments(text, state.workers);
+    const other = r.items.length === 1 && r.items[0].workerId !== it.workerId ? r.items[0] : null;
+    if (other && !d.items.some((x) => x.workerId === other.workerId)) {   // the right name was said
+      it.workerId = other.workerId;
+      if (other.amount != null) it.amount = other.amount;
+      else if (it.full) it.amount = Math.max(0, workerById(other.workerId).balance);
+    }
+    const w = workerById(it.workerId);
+    const x = window.BoloParser.parsePayments(w.name + ' ' + text, [w]).items[0];
+    if (x && x.amount != null) { it.amount = x.amount; it.full = false; }
+    else if (x && x.full && !other) { it.amount = Math.max(0, w.balance); it.full = true; }
+    if (x && x.bonus) it.bonus = true;
+    renderPayDraft();
+    toast(T('row_fixed', `${w.name} ${rupees(it.amount)}`));
+    speak(payLines([it]).join(' '), UI.uiLang(lang()), { useServer: state.ai.tts.enabled });
   }
 
   async function sayPaySummary(btn) {
-    if (btn.classList.contains('speaking')) { stopSpeaking(); btn.classList.remove('speaking'); return; }
     const l = UI.uiLang(lang());
     const { owed, adv } = paySplit();
     const totalOwed = owed.reduce((s, w) => s + w.balance, 0);
     const totalAdv = adv.reduce((s, w) => s - w.balance, 0);
     const lines = [];
     if (!owed.length && !adv.length) lines.push(T('sum_none'));
-    if (owed.length) { lines.push(T('sum_say', I18N.fmtAmt(totalOwed), owed.length)); lines.push(T('sum_top', nameIn(owed[0], l), I18N.fmtAmt(owed[0].balance))); }
-    if (totalAdv) lines.push(T('sum_adv', I18N.fmtAmt(totalAdv)));
-    btn.classList.add('speaking');
-    const res = await speak(lines.join(' '), l, { useServer: state.ai.tts.enabled });
-    btn.classList.remove('speaking');
-    voiceFail(res);
+    if (owed.length) { lines.push(T('sum_say', sayRs(totalOwed), owed.length)); lines.push(T('sum_top', nameIn(owed[0], l), sayRs(owed[0].balance))); }
+    if (totalAdv) lines.push(T('sum_adv', sayRs(totalAdv)));
+    return speakToggle(btn, lines.join(' '), l);
   }
 
   // ======================================================================
@@ -1654,22 +1799,29 @@
         </div>
       </section>`;
 
-    const play = async () => {
-      const btn = document.getElementById('listen');
-      btn.classList.add('speaking');
-      const res = await speak(lines.join(' '), v.worker.lang, { useServer: aiTts });
-      btn.classList.remove('speaking');
-      document.getElementById('voiceMsg').textContent = res.ok ? '' : (res.code === 'no-voice' ? UI.t(v.worker.lang, 'no_voice', langLabel(v.worker.lang)) : res.reason);
+    const spoken = receiptText(v, true).join(' ');
+    const $listen = document.getElementById('listen');
+    const $msg = document.getElementById('voiceMsg');
+    const play = async (auto) => {
+      $listen.classList.remove('nudge');
+      const res = await toggleSpeak($listen, () => ({ text: spoken, lang: v.worker.lang, useServer: aiTts }), t.stop || 'Stop', { autoplay: !!auto });
+      if (!res) return;   // stopped
+      if (res.code === 'blocked') { $listen.classList.add('nudge'); $msg.textContent = '👆 ' + (t.tapListen || ''); return; }
+      $msg.textContent = res.ok ? '' : (res.code === 'no-voice' ? UI.t(v.worker.lang, 'no_voice', langLabel(v.worker.lang)) : res.reason);
     };
-    document.getElementById('listen').onclick = play;
+    $listen.onclick = () => play(false);
+    // opened from WhatsApp: speak by itself after a second, until the worker has answered
+    if (!answered) setTimeout(() => { if (location.hash.includes(token) && !$listen.classList.contains('speaking')) play(true); }, 1000);
 
     if (!answered) {
       document.getElementById('yes').onclick = async () => {
+        stopSpeaking();
         await api('POST', '/api/receipts/' + token + '/respond', { status: 'correct' });
         v.status = 'correct';
         document.getElementById('answer').innerHTML = answeredHtml(v, t);
       };
       document.getElementById('no').onclick = () => {
+        stopSpeaking();
         const $a = document.getElementById('answer');
         $a.innerHTML = `
           <p class="r-ask">${esc(t.wrongPrompt)}</p>

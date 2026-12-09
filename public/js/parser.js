@@ -173,7 +173,7 @@
     twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
     ek: 1, do: 2, teen: 3, tin: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, chhah: 6, saat: 7, aath: 8, nau: 9, das: 10,
     bees: 20, tees: 30, chalis: 40, pachas: 50, pachaas: 50,
-    dedh: 1.5, dhai: 2.5, sadhe: 0, // sadhe handled loosely (ignored)
+    dedh: 1.5, dhai: 2.5,
     okati: 1, oka: 1, rendu: 2, moodu: 3, mudu: 3, naalugu: 4, nalugu: 4, aidu: 5, ayidu: 5, aaru: 6, edu: 7, enimidi: 8, tommidi: 9, padi: 10,
     iravai: 20, yabhai: 50, yabai: 50,
   };
@@ -181,8 +181,29 @@
     hundred: 100, sau: 100, vanda: 100, vandalu: 100, vandala: 100, vandha: 100, nooru: 100, nuru: 100,
     lakh: 100000, laakh: 100000, lakhs: 100000, thousand: 1000, hazaar: 1000, hajaar: 1000, hazar: 1000, hajar: 1000, veyyi: 1000, veyi: 1000, velu: 1000, vela: 1000, ayiram: 1000, savira: 1000, haajar: 1000,
   };
+  // Every number 1–99 as people say it, written in their own script (keys come from wordKey,
+  // so Telugu / Devanagari / Latin spellings of the same word meet).
+  const NUM_NATIVE = {
+    en: 'eleven 11 twelve 12 thirteen 13 fourteen 14 fifteen 15 sixteen 16 seventeen 17 eighteen 18 nineteen 19 forty 40',
+    te: 'ఒకటి 1 ఒక 1 రెండు 2 మూడు 3 నాలుగు 4 ఐదు 5 అయిదు 5 ఆరు 6 ఏడు 7 ఎనిమిది 8 తొమ్మిది 9 పది 10 '
+      + 'పదకొండు 11 పన్నెండు 12 పదమూడు 13 పద్నాలుగు 14 పదునాలుగు 14 పదిహేను 15 పదేను 15 పదిహేన 15 పదహారు 16 పదిహేడు 17 పదిహేను 15 పద్దెనిమిది 18 పందొమ్మిది 19 '
+      + 'ఇరవై 20 ఇరవయ్ 20 ముప్పై 30 ముప్ఫై 30 ముప్పది 30 నలభై 40 నలబై 40 యాభై 50 యాబై 50 అరవై 60 డెబ్బై 70 డెభ్భై 70 ఎనభై 80 ఎనబై 80 తొంభై 90 తొంబై 90',
+    hi: 'एक 1 दो 2 तीन 3 चार 4 पाँच 5 पांच 5 छह 6 छः 6 सात 7 आठ 8 नौ 9 दस 10 ग्यारह 11 बारह 12 तेरह 13 चौदह 14 पंद्रह 15 पन्द्रह 15 सोलह 16 सत्रह 17 अठारह 18 उन्नीस 19 '
+      + 'बीस 20 इक्कीस 21 बाईस 22 तेईस 23 चौबीस 24 पच्चीस 25 छब्बीस 26 सत्ताईस 27 अट्ठाईस 28 उनतीस 29 तीस 30 इकतीस 31 बत्तीस 32 तैंतीस 33 चौंतीस 34 पैंतीस 35 छत्तीस 36 सैंतीस 37 अड़तीस 38 उनतालीस 39 '
+      + 'चालीस 40 इकतालीस 41 बयालीस 42 तैंतालीस 43 चवालीस 44 पैंतालीस 45 छियालीस 46 सैंतालीस 47 अड़तालीस 48 उनचास 49 पचास 50 इक्यावन 51 बावन 52 तिरपन 53 चौवन 54 पचपन 55 छप्पन 56 सत्तावन 57 अट्ठावन 58 उनसठ 59 '
+      // 60 (साठ) is left out on purpose: it reduces to the same key as सात (7) and साथ ("with")
+      + 'इकसठ 61 बासठ 62 तिरसठ 63 चौंसठ 64 पैंसठ 65 छियासठ 66 सड़सठ 67 अड़सठ 68 उनहत्तर 69 सत्तर 70 इकहत्तर 71 बहत्तर 72 तिहत्तर 73 चौहत्तर 74 पचहत्तर 75 छिहत्तर 76 सतहत्तर 77 अठहत्तर 78 उन्यासी 79 '
+      + 'अस्सी 80 इक्यासी 81 बयासी 82 तिरासी 83 चौरासी 84 पचासी 85 छियासी 86 सत्तासी 87 अट्ठासी 88 नवासी 89 नब्बे 90 इक्यानवे 91 बानवे 92 तिरानवे 93 चौरानवे 94 पचानवे 95 छियानवे 96 सत्तानवे 97 अट्ठानवे 98 निन्यानवे 99 '
+      + 'डेढ़ 1.5 ढाई 2.5 सवा 1.25',
+  };
+  const NUM_MULT_NATIVE = 'వంద 100 వందలు 100 వందల 100 నూరు 100 నూట 100 వెయ్యి 1000 వేయి 1000 వేలు 1000 వేల 1000 లక్ష 100000 లక్షలు 100000 లక్షల 100000 '
+    + 'सौ 100 हज़ार 1000 हजार 1000 लाख 100000';
   const NUM_UNITS_N = new Map(Object.entries(NUM_UNITS).map(([k, v]) => [norm(k), v]));
   const NUM_MULT_N = new Map(Object.entries(NUM_MULT).map(([k, v]) => [norm(k), v]));
+  const pairs = (str) => { const a = str.trim().split(/\s+/), out = []; for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], Number(a[i + 1])]); return out; };
+  for (const list of Object.values(NUM_NATIVE)) for (const [w, v] of pairs(list)) { const k = wordKey(w); if (k && !NUM_UNITS_N.has(k)) NUM_UNITS_N.set(k, v); }
+  for (const [w, v] of pairs(NUM_MULT_NATIVE)) { const k = wordKey(w); if (k && !NUM_MULT_N.has(k)) NUM_MULT_N.set(k, v); }
+  const SADHE = new Set(['sadhe', 'saade', 'sade', 'saadhe'].map(norm).concat([wordKey('साढ़े'), wordKey('साढे')]));
   // Spoken endings vary a lot (vandalu, vandala, vandalo, vandhaloo...), so match by stem too
   const MULT_STEMS = [['vand', 100], ['nur', 100], ['hundred', 100], ['veyi', 1000], ['vel', 1000], ['hajar', 1000], ['hajaar', 1000], ['thousand', 1000], ['ayira', 1000], ['savir', 1000]]
     .map(([k, v]) => [norm(k), v]);
@@ -273,7 +294,7 @@
   // ---------- 4. Tokenise + classify ----------
   function tokenize(text) {
     const out = [];
-    text = String(text).replace(/(\d),(?=\d{2,3}\b)/g, '$1');
+    text = String(text).replace(/(\d),(?=\d{2,3}\b)/g, '$1').replace(/(\p{L})-(?=\p{L})/gu, '$1 ');   // "twenty-five" → two words
     // split on punctuation (kept as separators) and whitespace
     const re = /([,.;!?।॥\n]+)|([^\s,.;!?।॥\n]+)/g;
     let m;
@@ -334,7 +355,13 @@
       // A worker's exact name wins over everything else (so "Lakshmi" never reads as "lakh")
       const strong = matchName(key, nameIndex);
       if (strong && strong.score >= 0.95) { t.kind = 'name'; t.worker = strong; continue; }
+      // साठ (60), सात (7) and साथ ("with") share one key; the Devanagari letter tells them apart
+      if (/^साठ/.test(t.raw)) { t.kind = 'numword'; t.value = 60; continue; }
+      if (/^साथ/.test(t.raw)) { t.kind = 'other'; continue; }
+      if (SADHE.has(key)) { t.kind = 'numword'; t.value = 0; t.sadhe = true; continue; }
       if (NUM_UNITS_N.has(key)) { t.kind = 'numword'; t.value = NUM_UNITS_N.get(key); continue; }
+      // "వెయ్యిన్నర" = 1500 / "వందన్నర" = 150 (checked before the stem match below eats it as plain 1000)
+      if (/nara$/.test(key) && key.length > 5 && multValue(key.slice(0, -4))) { t.kind = 'num'; t.value = multValue(key.slice(0, -4)) * 1.5; continue; }
       const mv = multValue(key);
       if (mv) { t.kind = 'mult'; t.value = mv; continue; }
       const comp = splitCompound(key);
@@ -381,16 +408,18 @@
       const t = tokens[i];
       if (t.acreJoined) { out.push(t); i++; continue; }
       if (t.kind === 'num' || t.kind === 'numword' || t.kind === 'mult') {
-        let total = 0, current = 0, j = i, raw = [];
+        let total = 0, current = 0, j = i, raw = [], sadhe = false;
         while (j < tokens.length && ['num', 'numword', 'mult'].includes(tokens[j].kind)) {
           const u = tokens[j];
           if (u.kind === 'mult') {
             current = (current || 1) * u.value;
             if (u.value >= 1000) { total += current; current = 0; }
-          } else if (u.kind === 'num' && (current || total) && u.value >= 100) {
-            break; // two separate numbers in a row: "500 700"
+          } else if (u.kind === 'num' && ((current && u.value >= 100) || (total && !current && u.value >= 1000))) {
+            break; // two separate numbers in a row: "500 700" (but "2 వేల 500" = 2500)
+          } else if (u.sadhe) {
+            sadhe = true;
           } else {
-            current += u.value;
+            current += u.value + (sadhe ? 0.5 : 0); sadhe = false;   // "साढ़े तीन सौ" = 350
           }
           raw.push(u.raw); j++;
         }
