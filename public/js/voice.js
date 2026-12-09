@@ -25,11 +25,13 @@
       if (!SR) { cb.onError && cb.onError('not-supported'); return false; }
       if (this.active) this.stop();
       const rec = new SR();
+      const sess = { text: cb.initial ? cb.initial.trim() + ' ' : '' };   // this session's own words
+      this.sess = sess;
       rec.lang = lang;
       rec.continuous = true;
       rec.interimResults = true;
       rec.maxAlternatives = 5;
-      this.finalText = cb.initial ? cb.initial.trim() + ' ' : '';
+      this.finalText = sess.text;
       rec.onresult = (ev) => {
         let interim = '';
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -38,17 +40,18 @@
             const alts = [];
             for (let k = 0; k < r.length; k++) if (r[k] && r[k].transcript && r[k].transcript.trim()) alts.push(r[k].transcript.trim());
             let idx = 0;
-            if (cb.pick && alts.length > 1) { try { idx = cb.pick(alts, this.finalText) || 0; } catch (e) { idx = 0; } }
+            if (cb.pick && alts.length > 1) { try { idx = cb.pick(alts, sess.text) || 0; } catch (e) { idx = 0; } }
             this.lastAlternatives = alts;
-            this.finalText += (alts[idx] || alts[0] || '') + ', ';
+            sess.text += (alts[idx] || alts[0] || '') + ', ';
           } else interim += r[0].transcript;
         }
-        cb.onText && cb.onText(this.finalText.trim(), interim.trim());
+        if (this.sess === sess) this.finalText = sess.text;
+        cb.onText && cb.onText(sess.text.trim(), interim.trim());
       };
       rec.onerror = (ev) => { cb.onError && cb.onError(ev.error || 'error'); };
       rec.onend = () => {
-        this.active = false;
-        cb.onEnd && cb.onEnd(this.finalText.replace(/,\s*$/, '').trim());
+        if (this.rec === rec) this.active = false;
+        cb.onEnd && cb.onEnd(sess.text.replace(/,\s*$/, '').trim());
       };
       try { rec.start(); } catch (e) { cb.onError && cb.onError(String(e.message || e)); return false; }
       this.rec = rec;

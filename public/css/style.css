@@ -588,3 +588,6 @@ input.need { border-color: var(--wait); box-shadow: 0 0 0 3px var(--wait-bg); }
 .r-ask.small { font-size: 1rem; margin-top: 12px; }
 input.changed { border-color: var(--green-2); box-shadow: 0 0 0 3px #e3efe8; font-weight: 800; }
 .back { display: inline-block; margin: 0 0 10px 4px; color: var(--muted); text-decoration: none; }
+#fixForm > button.btn.primary { grid-column: 1 / -1; justify-self: stretch; justify-content: center; text-align: center; }
+#fixForm > .field:has(#fixTotal) { grid-column: 1 / -1; }
+.mic-small.listening { background: var(--bad); color: #fff; border-color: var(--bad); animation: rowpulse 1s ease-in-out infinite; }

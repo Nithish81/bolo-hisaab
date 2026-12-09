@@ -699,7 +699,14 @@
   }
 
   /** First number said: "రెండున్నర" → 2.5, "రెండు వందలు" → 200, "2.5 ఎకరాలు" → 2.5 */
+  const POINT = /\s*(?:point|పాయింట్|పాయింటు|पॉइंट|पॉइन्ट|प्वाइंट|பாயிண்ட்|ಪಾಯಿಂಟ್|পয়েন্ট|দশমিক|दशमलव)\s*/i;
   function firstNumber(text) {
+    const parts = String(text || '').split(POINT);
+    if (parts.length > 1) {                       // "రెండు పాయింట్ ఐదు" → 2.5
+      const a = firstNumber(parts[0]), b = firstNumber(parts[1]);
+      if (a != null && b != null && b < 10 && b % 1 === 0) return a + b / 10;
+      if (a == null && b != null && b < 10) return b / 10;
+    }
     const m = String(text || '').replace(/(\d),(?=\d{2,3}\b)/g, '$1').match(/\d+(?:\.\d+)?/);
     if (m && m[0].includes('.') && m[0].length < 8) return Number(m[0]);   // "2.5"
     const toks = mergeNumbers(classify(tokenize(String(text || '')), buildNameIndex([]), []));

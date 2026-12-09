@@ -259,6 +259,8 @@
     value = String(value || '').replace(/^[—–-]+\s*|\s*[—–-]+$/g, '').trim();
     // phone: digit by digit; amounts: words people use ("పదిహేను వందలు"); names: only the owner-language ones
     if (el.name === 'phone' || el.type === 'tel') value = value ? sayDigits(value, ul) : '';
+    else if ((el.name === 'acres' || el.dataset.f === 'acres') && Number(value) > 0) value = sayQty(Number(value), ul) + ' ' + ({ te: 'ఎకరాలు', hi: 'एकड़', en: 'acres' }[ul] || '');
+    else if (el.type === 'number' && /^\d+\.\d+$/.test(value)) value = sayQty(Number(value), ul);
     else if (el.type === 'number' && /^\d+$/.test(value) && Number(value) > 0) {
       const lab = el.closest('label');
       const money = el.closest('.rupee-in') || (lab && lab.textContent.includes('₹')) || ['wage', 'amount', 'advance', 'payment', 'rate'].includes(el.name || el.dataset.f);
@@ -2080,6 +2082,7 @@
         const NEEDS_NUMBER = ['days', 'acres', 'amount', 'money'];
         let reason = '';
         const say = (text) => speak(text, v.worker.lang, { useServer: aiTts });
+        const stopMics = () => { if (listener.active) listener.stop(); $a.querySelectorAll('.mic-small.listening').forEach((b) => b.classList.remove('listening')); };
         $a.innerHTML = `
           <p class="r-ask">${esc(t.whatWrong)}</p>
           <div class="reason-grid">${reasons.map((k) => `<button class="reason" data-reason="${k}"><span aria-hidden="true">${ICON[k]}</span>${esc(t.reasons[k])}</button>`).join('')}</div>
@@ -2100,21 +2103,34 @@
             say(num ? t.rightNumber : t.moreSay);
             if (num) {
               document.getElementById('num').focus();
-              document.getElementById('numMic').onclick = () => {
+              // tap = listen (red); the number fills in as it is heard; stops by itself once a number is
+              // heard, or tap again to stop
+              const $numMic = document.getElementById('numMic');
+              $numMic.onclick = () => {
+                if ($numMic.classList.contains('listening')) { listener.stop(); return; }
+                stopMics();
+                const $n = document.getElementById('num');
                 const ok = listener.start(speechCode(v.worker.lang), {
-                  onText: () => {},
-                  onEnd: (full) => { const n = window.BoloParser.firstNumber(full); if (n != null) document.getElementById('num').value = n; },
-                  onError: () => {},
+                  onText: (full, interim) => {
+                    const n = window.BoloParser.firstNumber((full + ' ' + interim).trim());
+                    if (n != null) $n.value = n;
+                    if (full && window.BoloParser.firstNumber(full) != null) listener.stop();
+                  },
+                  onEnd: (full) => { $numMic.classList.remove('listening'); const n = window.BoloParser.firstNumber(full); if (n != null) $n.value = n; buzz(); },
+                  onError: () => { $numMic.classList.remove('listening'); },
                 });
-                if (!ok) document.getElementById('num').focus();
+                if (ok) { $numMic.classList.add('listening'); buzz(); } else $n.focus();
               };
             }
-            document.getElementById('whyMic').onclick = () => {
+            const $whyMic = document.getElementById('whyMic');
+            $whyMic.onclick = () => {
+              if ($whyMic.classList.contains('listening')) { listener.stop(); return; }
+              stopMics();
               const ok = listener.start(speechCode(v.worker.lang), {
-                onText: (full, interim) => { document.getElementById('why').value = (full + ' ' + interim).trim(); },
-                onEnd: () => {}, onError: () => {},
+                onText: (full, interim) => { document.getElementById('why').value = (full + ' ' + interim).trim().replace(/,\s*$/, ''); },
+                onEnd: () => { $whyMic.classList.remove('listening'); }, onError: () => { $whyMic.classList.remove('listening'); },
               });
-              if (!ok) document.getElementById('why').focus();
+              if (ok) { $whyMic.classList.add('listening'); buzz(); } else document.getElementById('why').focus();
             };
             document.getElementById('sendWhy').onclick = async () => {
               listener.stop(); stopSpeaking();
