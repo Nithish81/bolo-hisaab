@@ -187,7 +187,7 @@
     f_name: ['Name', 'పేరు', 'नाम'],
     f_lang: ['Their language', 'వారి భాష', 'उनकी भाषा'],
     f_wage: ['Wage per day ₹', 'రోజు కూలి ₹', 'रोज़ की मज़दूरी ₹'],
-    f_phone: ['Phone (WhatsApp)', 'ఫోన్ (WhatsApp)', 'फ़ोन (WhatsApp)'],
+    f_phone: ['Phone (WhatsApp) number', 'ఫోన్ (WhatsApp) నంబర్', 'फ़ोन (WhatsApp) नंबर'],
     add_worker_btn: ['＋ Add worker', '＋ కూలీని చేర్చు', '＋ मज़दूर जोड़ें'],
     workers: ['Workers', 'కూలీలు', 'मज़दूर'],
     total_due: ['Total due:', 'మొత్తం బాకీ:', 'कुल बकाया:'],

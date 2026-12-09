@@ -145,6 +145,10 @@
     if (!re) return worker.name;
     return (worker.aliases || []).find((a) => re.test(a)) || worker.name;
   }
+  // the name as the owner says it, in the owner's script ("రాజు" in Telugu mode); falls back to the typed name
+  const dn = (w) => (w ? nameIn(w, UI.uiLang(lang())) : '');
+  // called-names in the owner's own script are shown; the others (e.g. Hindi "राजू") stay saved, hidden — they help recognition
+  const inMyScript = (a) => { const re = SCRIPT[UI.uiLang(lang())]; return re ? re.test(a) : !/[\u0900-\u0DFF]/.test(a); };
 
   // ---------- crops & work types ----------
   const workById = (id) => (state && state.works.find((k) => k.id === id)) || null;
@@ -226,13 +230,42 @@
     return el.getAttribute('aria-label') || el.getAttribute('title') || '';
   }
 
+  // ---------- text the voice can say the same way on every phone ----------
+  const DIGITS = {
+    te: 'సున్నా ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది'.split(' '),
+    hi: 'शून्य एक दो तीन चार पाँच छह सात आठ नौ'.split(' '),
+    en: 'zero one two three four five six seven eight nine'.split(' '),
+  };
+  const RUPEES_WORD = { te: 'రూపాయలు', hi: 'रुपये', en: 'rupees' };
+  // phone numbers one digit at a time, with a short pause in the middle: "ఎనిమిది ఒకటి … , ఐదు నాలుగు …"
+  function sayDigits(str, l) {
+    const d = String(str).replace(/\D/g, '').split('').map((c) => (DIGITS[l] || DIGITS.en)[Number(c)]);
+    const half = Math.ceil(d.length / 2);
+    return d.length > 6 ? d.slice(0, half).join(' ') + ', ' + d.slice(half).join(' ') : d.join(' ');
+  }
+  function speakable(text, l) {
+    return String(text || '')
+      .replace(/\+?\d[\d\s-]{8,}\d/g, (m) => ' ' + sayDigits(m, l) + ' ')                         // phone numbers
+      .replace(/₹\s?([\d,]+)/g, (m, n) => I18N.amountWords(Number(n.replace(/,/g, '')), l, { oblique: true }) + ' ' + (RUPEES_WORD[l] || 'rupees'))
+      .replace(/\s*[\/·|]\s*/g, ', ')
+      .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+
   async function speakField(el, btn) {
     const ul = UI.uiLang(lang());
     const label = fieldLabel(el);
     let value = el.tagName === 'SELECT' ? (el.selectedOptions[0] ? el.selectedOptions[0].text : '') : el.value;
     value = String(value || '').replace(/^[—–-]+\s*|\s*[—–-]+$/g, '').trim();
-    // whole numbers in words people use: "పదిహేను వందలు", not "one five zero zero"
-    if (el.type === 'number' && /^\d+$/.test(value) && Number(value) > 0) value = I18N.amountWords(Number(value), ul);
+    // phone: digit by digit; amounts: words people use ("పదిహేను వందలు"); names: only the owner-language ones
+    if (el.name === 'phone' || el.type === 'tel') value = value ? sayDigits(value, ul) : '';
+    else if (el.type === 'number' && /^\d+$/.test(value) && Number(value) > 0) {
+      const lab = el.closest('label');
+      const money = el.closest('.rupee-in') || (lab && lab.textContent.includes('₹')) || ['wage', 'amount', 'advance', 'payment', 'rate'].includes(el.name || el.dataset.f);
+      value = money ? I18N.amountWords(Number(value), ul, { oblique: true }) + ' ' + (RUPEES_WORD[ul] || 'rupees') : I18N.amountWords(Number(value), ul);
+    }
+    else if (el.name === 'aliases') value = value.split(/[,،、]/).map((a) => a.trim()).filter((a) => a && inMyScript(a)).join(', ');
+    else value = speakable(value, ul);
     if (btn) btn.classList.add('speaking');
     const vLang = detectLang(value, ul);
     if (label && (!value || detectLang(label, ul) === vLang)) {
@@ -411,7 +444,7 @@
 
       <section class="card soft">
         <div class="row between"><h2>${esc(T('your_workers'))} <span class="muted">(${active.length})</span></h2><a href="#/workers" class="btn small ghost">${esc(T('add'))}</a></div>
-        <div class="people">${active.map((w) => `<a class="person" href="#/worker/${w.id}">${avatar(w.name)}<span>${esc(w.name)}<small>${rupees(w.wage)} · ${esc(w.lang)}</small></span></a>`).join('') || `<span class="muted">${esc(T('no_workers'))}</span>`}</div>
+        <div class="people">${active.map((w) => `<a class="person" href="#/worker/${w.id}">${avatar(dn(w))}<span>${esc(dn(w))}<small>${rupees(w.wage)} · ${esc(w.lang)}</small></span></a>`).join('') || `<span class="muted">${esc(T('no_workers'))}</span>`}</div>
       </section>`;
 
     const $t = document.getElementById('transcript');
@@ -650,8 +683,8 @@
             const unclear = it.flags.includes('amount-type-unclear');
             return `<div class="entry ${unclear || warns.length ? 'flag' : ''} ${anim ? 'stagger' : ''}" style="--i:${i}">
               <div class="entry-head">
-                ${avatar(it.name)}
-                <div class="grow"><strong>${esc(it.name)}</strong><div class="tiny muted">₹<input class="inline-num no-speak" type="number" min="0" step="10" data-i="${i}" data-f="wage" value="${it.wage}">${esc(workById(it.workId) && workById(it.workId).unit === 'acre' ? T('per_acre') : T('per_day'))}</div></div>
+                ${avatar(dn(workerById(it.workerId)) || it.name)}
+                <div class="grow"><strong>${esc(dn(workerById(it.workerId)) || it.name)}</strong><div class="tiny muted">₹<input class="inline-num no-speak" type="number" min="0" step="10" data-i="${i}" data-f="wage" value="${it.wage}">${esc(workById(it.workId) && workById(it.workId).unit === 'acre' ? T('per_acre') : T('per_day'))}</div></div>
                 <div class="earned">${rupees(itemEarned(it))}</div>
                 <button class="row-mic" data-rowmic="${i}" title="${esc(T('row_mic'))}" aria-label="${esc(T('row_mic'))}">🎙️</button>
                 <button class="icon-btn" data-remove="${i}" title="✕">✕</button>
@@ -670,7 +703,7 @@
           }).join('')}
         </div>
 
-        ${notListed.length ? `<select id="addRow" class="add-row"><option value="">${esc(T('add_other'))}</option>${notListed.map((w) => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>` : ''}
+        ${notListed.length ? `<select id="addRow" class="add-row"><option value="">${esc(T('add_other'))}</option>${notListed.map((w) => `<option value="${w.id}">${esc(dn(w))}</option>`).join('')}</select>` : ''}
 
         <div class="totals">
           <div><span>${esc(T('wages'))}</span><strong>${rupees(total)}</strong></div>
@@ -811,7 +844,7 @@
   function receiptRow(r, i) {
     const w = workerById(r.workerId) || { name: '?', lang: 'en', phone: '' };
     return `<div class="receipt-row ${i >= 0 ? 'stagger' : ''}" style="--i:${Math.max(0, i || 0)}" data-token="${r.id}">
-      <div class="row gap">${avatar(w.name)}<div><strong>${esc(w.name)}</strong> <span class="pill">${esc(langLabel(w.lang))}</span>
+      <div class="row gap">${avatar(dn(w))}<div><strong>${esc(dn(w))}</strong> <span class="pill">${esc(langLabel(w.lang))}</span>
         <div class="tiny muted">${esc(uiDate(r.date))} · ${esc(T('balance'))} ${rupees(r.balanceAfter)} · ${statusBadge(r.status)}</div></div></div>
       <div class="row gap wrap">
         <button class="btn small" data-play="${r.id}">${esc(T('play'))}</button>
@@ -1238,7 +1271,7 @@
         <div class="worker-grid">
           ${ws.map((w, i) => `
             <a class="worker-card stagger ${w.active === false ? 'inactive' : ''}" style="--i:${i}" href="#/worker/${w.id}">
-              <div class="row gap">${avatar(w.name)}<div class="grow"><strong>${esc(w.name)}</strong><div class="tiny muted">${esc(langLabel(w.lang))}</div></div><span class="go">→</span></div>
+              <div class="row gap">${avatar(dn(w))}<div class="grow"><strong>${esc(dn(w))}</strong><div class="tiny muted">${esc(langLabel(w.lang))}</div></div><span class="go">→</span></div>
               <div class="big-num ${w.balance < 0 ? 'neg' : ''}">${rupees(Math.abs(w.balance))}</div>
               <div class="tiny muted">${esc(w.balance < 0 ? T('adv_recover') : w.balance > 0 ? T('due_worker') : T('settled'))} · ${esc(T('n_days', w.days))}</div>
               ${workById(w.workId) ? `<div class="tiny work-tag">🌾 ${esc(workNameUI(workById(w.workId)))} · ₹${workById(w.workId).rate}${esc(workById(w.workId).unit === 'acre' ? T('per_acre') : T('per_day'))}</div>` : `<div class="tiny muted">${rupees(w.wage)}${esc(T('per_day'))}</div>`}
@@ -1297,7 +1330,7 @@
       <section class="card">
         <a href="#/workers" class="muted back">${esc(T('all_workers'))}</a>
         <div class="row between wrap">
-          <h1 class="row gap">${avatar(w.name)} ${esc(w.name)} <span class="pill">${esc(langLabel(w.lang))}</span></h1>
+          <h1 class="row gap">${avatar(dn(w))} ${esc(dn(w))} <span class="pill">${esc(langLabel(w.lang))}</span></h1>
           <div class="balance-box ${b.balance < 0 ? 'neg' : ''}">
             <div class="tiny">${esc(b.balance < 0 ? T('adv_recover') : T('due_worker'))}</div>
             <div class="big-num">${rupees(Math.abs(b.balance))}</div>
@@ -1336,7 +1369,7 @@
         <h2>${esc(T('edit'))}</h2>
         <form id="editWorker" class="grid-form">
           <label class="field">${esc(T('f_name'))} <input name="name" value="${esc(w.name)}"></label>
-          <label class="field">${esc(T('alias_f'))} <input name="aliases" value="${esc((w.aliases || []).join(', '))}"></label>
+          <label class="field">${esc(T('alias_f'))} <input name="aliases" value="${esc((w.aliases || []).filter(inMyScript).join(', '))}"></label>
           <label class="field">${esc(T('f_lang'))} <select name="lang">${langOptions(w.lang, false)}</select></label>
           <label class="field">${esc(T('usual_work'))} <select name="workId">${workOptions(w.workId, T('no_work'))}</select></label>
           <label class="field">${esc(T('f_wage'))} <input name="wage" type="number" value="${w.wage}"></label>
@@ -1364,7 +1397,9 @@
       ev.preventDefault();
       const fd = new FormData(edit);
       try {
-        await api('PUT', '/api/workers/' + w.id, { name: fd.get('name'), aliases: fd.get('aliases'), lang: fd.get('lang'), wage: fd.get('wage'), phone: fd.get('phone'), workId: fd.get('workId') || null, active: fd.get('active') === 'true' });
+        const shown = String(fd.get('aliases') || '').split(/[,،、]/).map((a) => a.trim()).filter(Boolean);
+        const kept = (w.aliases || []).filter((a) => !inMyScript(a));   // other-language names stay saved
+        await api('PUT', '/api/workers/' + w.id, { name: fd.get('name'), aliases: shown.concat(kept.filter((a) => !shown.includes(a))).join(', '), lang: fd.get('lang'), wage: fd.get('wage'), phone: fd.get('phone'), workId: fd.get('workId') || null, active: fd.get('active') === 'true' });
         toast(T('saved_t')); await refresh(); renderWorker(id);
       } catch (e) { toast(e.message, 'warn'); }
     };
@@ -1390,8 +1425,8 @@
     const suggest = bal > 0 ? bal : (w.wage || 500);
     return `<div class="pay-row stagger ${open ? 'open' : ''}" style="--i:${i}" data-w="${w.id}">
       <div class="row gap">
-        ${avatar(w.name)}
-        <a class="grow plain" href="#/worker/${w.id}"><strong>${esc(w.name)}</strong>
+        ${avatar(dn(w))}
+        <a class="grow plain" href="#/worker/${w.id}"><strong>${esc(dn(w))}</strong>
           <div class="tiny muted">${esc(langLabel(w.lang))} · ${esc(w.lastPaid ? T('last_paid', uiDate(w.lastPaid)) : T('never_paid'))}</div></a>
         <div class="pay-amt ${bal < 0 ? 'neg' : bal === 0 ? 'zero' : ''}">${rupees(Math.abs(bal))}<small>${esc(bal > 0 ? T('due_worker') : bal < 0 ? T('adv_cover', '').trim() : T('settled'))}</small></div>
       </div>
@@ -1550,7 +1585,7 @@
     const l = UI.uiLang(lang());
     const name = nameIn(w, l);
     if (w.balance > 0 && a > w.balance) return { screen: T('more_than_due', rupees(a - w.balance)), say: T('over_say', name, sayAmt(w.balance), sayAmt(a), sayAmt(a - w.balance)) };
-    if (w.balance <= 0) return { screen: T('adv_say', w.name, rupees(a)), say: T('adv_say', name, sayAmt(a)) };
+    if (w.balance <= 0) return { screen: T('adv_say', dn(w), rupees(a)), say: T('adv_say', name, sayAmt(a)) };
     return null;
   }
 
@@ -1565,8 +1600,8 @@
       ${d.items.map((it, i) => {
         const w = workerById(it.workerId) || { name: '?', balance: 0 };
         return `<div class="pay-line" data-i="${i}">
-          ${avatar(w.name)}
-          <div class="grow"><strong>${esc(w.name)}</strong>
+          ${avatar(dn(w))}
+          <div class="grow"><strong>${esc(dn(w))}</strong>
             <div class="tiny muted">${esc(w.balance >= 0 ? T('due_worker') : T('adv_cover', '').trim())} ${rupees(Math.abs(w.balance))}</div>
           </div>
           <span class="rupee-in">₹<input type="number" inputmode="numeric" min="0" value="${it.amount || ''}" data-amt aria-label="${esc(T('amount'))}"></span>
@@ -1695,7 +1730,7 @@
     else if (saidAmount) it.bonus = false;   // same rule as "Other amount"
 
     renderPayDraft();
-    toast(T('row_fixed', `${w.name} ${rupees(it.amount)}`));
+    toast(T('row_fixed', `${dn(w)} ${rupees(it.amount)}`));
     speak(payLines([it]).join(' '), UI.uiLang(lang()), { useServer: state.ai.tts.enabled });
   }
 
