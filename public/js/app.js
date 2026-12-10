@@ -12,6 +12,7 @@
   const I18N = window.BoloI18n;
   const UI = window.BoloUI;
   const { Listener, speak, stopSpeaking, hasVoice, toggleSpeak } = window.BoloVoice;
+  const Shell = window.BoloShell;
 
   const $app = document.getElementById('app');
   const listener = new Listener();
@@ -78,7 +79,15 @@
   }
 
   async function api(method, url, body) {
-    const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    let res;
+    try {
+      res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    } catch (e) {
+      Shell.setOffline(true);
+      throw Object.assign(new Error(T('offline_msg')), { code: 'offline' });
+    }
+    if (method === 'GET') Shell.setOffline(res.headers.get('x-offline') === '1');
+    else if (res.ok) Shell.setOffline(false);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || ('HTTP ' + res.status)), { status: res.status, code: data.code });
     return data;
@@ -105,7 +114,7 @@
   }
 
   // a short buzz on phones that support it (mic, save, paid)
-  const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p || 15); } catch (e) { /* ignore */ } };
+  const buzz = (p) => Shell.buzz(p);
 
   function voiceFail(res) {
     if (!res || res.ok) return;
@@ -347,6 +356,7 @@
     } catch (e) { /* sound is optional */ }
   }
 
+  let shellShown = false;
   async function router() {
     stopSpeaking();
     if (listener.active) listener.stop();
@@ -359,6 +369,7 @@
       await refresh();
       applyChrome();
       updateIssueBadge();
+      if (!shellShown) { shellShown = true; setTimeout(() => { Shell.guide(); Shell.maybeOfferInstall(); }, 700); }
       currentRoute = page === 'worker' ? 'worker:' + arg : (['workers', 'days', 'settings', 'talk', 'pay'].includes(page) ? page : 'today');
       if (page === 'fix') { currentRoute = 'fix:' + arg; setTab('days'); return renderFix(arg); }
       document.body.classList.toggle('on-settings', page === 'settings');
@@ -375,6 +386,8 @@
     }
   }
   window.addEventListener('hashchange', router);
+  Shell.init({ T, lang, uiLang: () => UI.uiLang(lang()), setLanguage: (c) => { if (state) setLanguage(c); }, speakToggle, toast });
+
 
   // ======================================================================
   // TODAY — 1 speak · 2 check · 3 receipts
@@ -560,8 +573,9 @@
     stopSpeaking();
     toast(T('row_hint'));
     const ok = listener.start(speechCode(lang()), {
+      autoStopMs: 1400,
       pick: btn.dataset.pick === 'pay' ? (alts) => pickBest(alts, scorePay) : undefined,
-      onText: (full, interim) => { btn.title = (full + ' ' + interim).trim(); },
+      onText: (full, interim) => { const t = (full + ' ' + interim).replace(/,\s*$/, '').trim(); btn.title = t; if (t) toast('🎙️ “' + t + '”'); },
       onEnd: (full) => { btn.classList.remove('listening'); buzz(); if (full) apply(full); },
       onError: (e) => { btn.classList.remove('listening'); if (e === 'not-allowed') toast(T('mic_blocked'), 'warn'); else if (e === 'no-speech') toast(T('no_speech'), 'warn'); },
     });
@@ -818,6 +832,7 @@
       });
       await refresh();
       draft = null; transcript = ''; typing = false; lastSaved = out; lastSaved.fresh = true;
+      setTimeout(() => Shell.maybeOfferInstall(true), 2500);
       renderToday();
       const rv = document.getElementById('review');
       if (rv) rv.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1067,7 +1082,8 @@
         warmTranslator(from, to);
         const set = (on) => { if (btn.classList.contains('listening') !== on) chime(on); btn.classList.toggle('listening', on); ring.classList.toggle('listening', on); };
         const ok = listener.start(speechCode(from), {
-          onText: (full, interim) => { $int.textContent = (full + ' ' + interim).trim(); },
+          autoStopMs: 1800,
+          onText: (full, interim) => { $int.textContent = (full + ' ' + interim).replace(/,\s*$/, '').trim(); },
           onEnd: (full) => { set(false); $int.textContent = ''; if (full) addTurn(side, full.replace(/,\s*$/, '')); },
           onError: (err) => { set(false); if (err !== 'aborted' && err !== 'no-speech') toast(T('voice_err') + err, 'warn'); },
         });
@@ -1205,7 +1221,8 @@
       if (listener.active) { listener.stop(); return; }
       $heard.textContent = '';
       const ok = listener.start(speechCode(lang()), {
-        onText: (full, interim) => { $heard.textContent = (full + ' ' + interim).trim(); },
+        autoStopMs: 2500,
+        onText: (full, interim) => { $heard.textContent = (full + ' ' + interim).replace(/,\s*$/, '').trim(); },
         onEnd: (full) => { setL(false); $heard.textContent = ''; const t = full.replace(/[,\s]+$/, ''); if (t) { fill(t); toast(T('check_add')); } },
         onError: (e) => { setL(false); if (e !== 'aborted') toast(T('voice_err') + e, 'warn'); },
       });
@@ -1310,7 +1327,8 @@
       if (!Listener.supported()) { toast(T('mic_hint_nomic'), 'warn'); return; }
       if (listener.active) { listener.stop(); return; }
       const ok = listener.start(speechCode(lang()), {
-        onText: (full, interim) => { const t = (full + ' ' + interim).trim(); $heard.textContent = '“' + t + '”'; fill(t); },
+        autoStopMs: 2500,
+        onText: (full, interim) => { const t = (full + ' ' + interim).replace(/,\s*$/, '').trim(); $heard.textContent = '“' + t + '”'; fill(t); },
         onEnd: (full) => { setListening(false); if (full) { fill(full); toast(T('check_add')); } },
         onError: (e) => { setListening(false); if (e !== 'aborted') toast(T('voice_err') + e, 'warn'); },
       });
@@ -1958,9 +1976,15 @@
     wireIssues($app);
     $app.querySelectorAll('[data-void]').forEach((b) => {
       b.onclick = async () => {
-        if (!confirm(T('confirm_cancel'))) return;
-        await api('POST', '/api/days/' + b.dataset.void + '/void');
-        await refresh(); renderDays();
+        const id = b.dataset.void;
+        try {
+          await api('POST', '/api/days/' + id + '/void');
+          buzz(30);
+          await refresh(); renderDays(); updateIssueBadge();
+          toast(T('day_cancelled'), 'ok', { label: '↩ ' + T('undo'), run: async () => {
+            try { await api('POST', '/api/days/' + id + '/unvoid'); buzz(); await refresh(); if (currentRoute === 'days') renderDays(); updateIssueBadge(); } catch (e) { toast(e.message, 'warn'); }
+          } });
+        } catch (e) { toast(e.message, 'warn'); }
       };
     });
   }
@@ -1979,6 +2003,7 @@
           <div class="field end-self"><button class="btn">${esc(T('save'))}</button></div>
         </form>
       </section>
+      ${Shell.settingsCard()}
       <section class="card">
         <h2>${esc(T('services'))}</h2>
         <p class="muted">${esc(T('services_sub'))}</p>
@@ -1999,6 +2024,7 @@
           <button class="btn ghost danger" id="clearAll">${esc(T('start_empty'))}</button>
         </div>
       </section>`;
+    Shell.wireSettings($app);
     const f = document.getElementById('settings');
     document.getElementById('setLang').onchange = (ev) => setLanguage(ev.target.value);
     f.onsubmit = async (ev) => {
@@ -2008,11 +2034,11 @@
       toast(T('saved_t'));
     };
     document.getElementById('resetDemo').onclick = async () => {
-      if (!confirm(T('confirm_reset'))) return;
+      if (!(await Shell.dialog({ text: T('confirm_reset'), yes: T('yes_reset') }))) return;
       await api('POST', '/api/demo/reset', { seed: true }); draft = null; lastSaved = null; toast(T('demo_loaded')); location.hash = '#/today';
     };
     document.getElementById('clearAll').onclick = async () => {
-      if (!confirm(T('confirm_clear'))) return;
+      if (!(await Shell.dialog({ text: T('confirm_clear'), yes: T('yes_clear'), danger: true }))) return;
       await api('POST', '/api/demo/reset', { seed: false }); draft = null; lastSaved = null; toast(T('cleared')); location.hash = '#/workers';
     };
   }

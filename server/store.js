@@ -286,9 +286,26 @@ class Store {
   voidDay(dayId) {
     const day = this.data.days.find((d) => d.id === dayId);
     if (!day) return null;
+    if (day.voided) return day;
+    // remember exactly what this cancel changed, so Undo puts back only that
+    const snap = { entries: [], receipts: {} };
+    for (const e of this.data.entries) if (e.dayId === dayId && !e.voided) { e.voided = true; snap.entries.push(e.id); }
+    for (const r of this.data.receipts) if (day.receiptIds.includes(r.id) && r.status !== 'void') { snap.receipts[r.id] = r.status; r.status = 'void'; }
     day.voided = true;
-    for (const e of this.data.entries) if (e.dayId === dayId) e.voided = true;
-    for (const r of this.data.receipts) if (day.receiptIds.includes(r.id)) r.status = 'void';
+    day.voidSnap = snap;
+    return day;
+  }
+
+  /** Undo a cancelled day (the Undo button right after "Cancel day"). */
+  unvoidDay(dayId) {
+    const day = this.data.days.find((d) => d.id === dayId);
+    if (!day) return null;
+    if (!day.voided || !day.voidSnap) return day;
+    const snap = day.voidSnap;
+    for (const e of this.data.entries) if (snap.entries.includes(e.id)) e.voided = false;
+    for (const r of this.data.receipts) if (r.id in snap.receipts) r.status = snap.receipts[r.id];
+    day.voided = false;
+    delete day.voidSnap;
     return day;
   }
 

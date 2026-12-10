@@ -7,13 +7,20 @@
   <meta name="description" content="Speak the day's work in any Indian language. Workers hear their wage receipt in their own language and reply Correct or Wrong.">
   <meta name="theme-color" content="#1f4d3a">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Bolo Hisaab">
+  <link rel="preload" href="/fonts/noto-sans-telugu-telugu-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
+  <div id="micLevel" class="mic-level" aria-hidden="true"><i></i></div>
   <header class="topbar" id="topbar">
     <a href="#/today" class="brand">
-      <img src="/icon.svg" alt="" width="30" height="30">
+      <img src="/icons/icon-192.png" alt="" width="30" height="30">
       <span><strong>Bolo Hisaab</strong><small>బోలో హిసాబ్ · बोलो हिसाब</small></span>
     </a>
     <nav class="tabs" id="tabs">
@@ -35,6 +42,7 @@
   <script src="/js/ui-text.js"></script>
   <script src="/js/phrases.js"></script>
   <script src="/js/voice.js"></script>
+  <script src="/js/shell.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

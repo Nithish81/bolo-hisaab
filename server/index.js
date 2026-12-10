@@ -21,7 +21,7 @@ if (!store.load() && DEMO_SEED) { seed(store); store.save(); console.log('Fresh 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
-  '.webmanifest': 'application/manifest+json',
+  '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 
 // ---------- tiny router ----------
@@ -137,6 +137,13 @@ route('POST', '/api/days', async (req) => {
 
 route('POST', '/api/days/:id/void', async (req, p) => {
   const d = store.voidDay(p.id);
+  if (!d) throw Object.assign(new Error('day not found'), { status: 404 });
+  await store.save();
+  return d;
+});
+
+route('POST', '/api/days/:id/unvoid', async (req, p) => {
+  const d = store.unvoidDay(p.id);
   if (!d) throw Object.assign(new Error('day not found'), { status: 404 });
   await store.save();
   return d;

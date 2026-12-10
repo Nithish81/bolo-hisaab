@@ -132,3 +132,31 @@ test('worker says wrong with a reason and the right number; owner fixes it and a
   const r2 = (await call('GET', '/api/state')).body.receipts.find((x) => x.id === fx.body.receipt.id);
   assert.deepStrictEqual([r2.reason, r2.correct], ['other', null]);
 });
+
+test('cancel a day, then Undo puts back exactly what it was', async () => {
+  const w = await call('POST', '/api/workers', { name: 'Undoappa', lang: 'te', wage: 500 });
+  const day = await call('POST', '/api/days', { date: '2026-12-01', transcript: 'x', items: [{ workerId: w.body.id, work: 1 }] });
+  const tok = day.body.receipts[0].id;
+  await call('POST', '/api/receipts/' + tok + '/respond', { status: 'correct' });
+  const bal = async () => (await call('GET', '/api/workers/' + w.body.id)).body.balance.balance;
+  assert.strictEqual(await bal(), 500);
+  await call('POST', '/api/days/' + day.body.day.id + '/void');
+  assert.strictEqual(await bal(), 0);
+  const u = await call('POST', '/api/days/' + day.body.day.id + '/unvoid');
+  assert.strictEqual(u.status, 200);
+  assert.strictEqual(u.body.voided, false);
+  assert.strictEqual(await bal(), 500);
+  const r = (await call('GET', '/api/state')).body.receipts.find((x) => x.id === tok);
+  assert.strictEqual(r.status, 'correct');                 // the worker's answer is kept
+});
+
+test('installable app files are served', async () => {
+  const m = await fetch(base() + '/manifest.webmanifest');
+  assert.strictEqual(m.headers.get('content-type'), 'application/manifest+json');
+  const man = await m.json();
+  assert.ok(man.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'));
+  for (const f of ['/sw.js', '/offline.html', '/icons/icon-192.png', '/icons/icon-512.png', '/js/shell.js', '/fonts/noto-sans-telugu-telugu-400-normal.woff2']) {
+    const r = await fetch(base() + f);
+    assert.strictEqual(r.status, 200, f);
+  }
+});

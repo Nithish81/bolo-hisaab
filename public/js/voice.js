@@ -7,6 +7,58 @@
 (function () {
   'use strict';
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  // ---------- short vibration (can be switched off in Settings) ----------
+  function vib(p) {
+    try { if (localStorage.getItem('bh_vibrate') === 'off') return; if (navigator.vibrate) navigator.vibrate(p || 15); } catch (e) { /* ignore */ }
+  }
+
+  /*
+   * Live mic level → CSS variable --lvl (0..1) on <html>, plus class "mic-live" while listening.
+   * Laptop: a real loudness meter. Phone (Android cannot share the mic between the speech engine
+   * and a meter): the level jumps each time words arrive and slowly settles, so it still "moves with you".
+   */
+  const Level = {
+    v: 0, raf: 0, stream: null, ctx: null, an: null, buf: null,
+    set(v) { this.v = v; document.documentElement.style.setProperty('--lvl', v.toFixed(3)); },
+    bump() { this.set(Math.min(1, 0.55 + Math.random() * 0.45)); },
+    async start() {
+      const el = document.documentElement;
+      el.classList.add('mic-live');
+      this.set(0.15);
+      cancelAnimationFrame(this.raf);
+      const tick = () => {
+        if (this.an) {
+          this.an.getByteTimeDomainData(this.buf);
+          let sum = 0;
+          for (let i = 0; i < this.buf.length; i++) { const x = (this.buf[i] - 128) / 128; sum += x * x; }
+          const rms = Math.sqrt(sum / this.buf.length);
+          this.set(Math.max(this.v * 0.8, Math.min(1, rms * 4.5)));
+        } else this.set(Math.max(0.12, this.v * 0.94));
+        this.raf = requestAnimationFrame(tick);
+      };
+      this.raf = requestAnimationFrame(tick);
+      if (IS_MOBILE || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!el.classList.contains('mic-live')) { stream.getTracks().forEach((t) => t.stop()); return; }
+        this.stream = stream;
+        this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+        const src = this.ctx.createMediaStreamSource(stream);
+        this.an = this.ctx.createAnalyser(); this.an.fftSize = 512;
+        this.buf = new Uint8Array(this.an.fftSize);
+        src.connect(this.an);
+      } catch (e) { /* no meter: the word-driven level still works */ }
+    },
+    stop() {
+      cancelAnimationFrame(this.raf);
+      if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
+      this.stream = null; this.an = null;
+      document.documentElement.classList.remove('mic-live');
+      this.set(0);
+    },
+  };
 
   class Listener {
     constructor() {
@@ -33,7 +85,7 @@
       rec.maxAlternatives = 5;
       this.finalText = sess.text;
       rec.onresult = (ev) => {
-        let interim = '';
+        let interim = '', gotFinal = false;
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
           const r = ev.results[i];
           if (r.isFinal) {
@@ -43,19 +95,28 @@
             if (cb.pick && alts.length > 1) { try { idx = cb.pick(alts, sess.text) || 0; } catch (e) { idx = 0; } }
             this.lastAlternatives = alts;
             sess.text += (alts[idx] || alts[0] || '') + ', ';
+            gotFinal = true;
           } else interim += r[0].transcript;
+        }
+        Level.bump();
+        // autoStopMs: stop by itself after a short silence once words have arrived
+        // (Android keeps listening until told to stop)
+        if (cb.autoStopMs && this.rec === rec) {
+          clearTimeout(this.autoT);
+          if (gotFinal || interim) this.autoT = setTimeout(() => { if (this.rec === rec) this.stop(); }, gotFinal ? cb.autoStopMs : cb.autoStopMs + 1500);
         }
         if (this.sess === sess) this.finalText = sess.text;
         cb.onText && cb.onText(sess.text.trim(), interim.trim());
       };
       rec.onerror = (ev) => { cb.onError && cb.onError(ev.error || 'error'); };
       rec.onend = () => {
-        if (this.rec === rec) this.active = false;
+        if (this.rec === rec) { this.active = false; clearTimeout(this.autoT); Level.stop(); vib(10); }
         cb.onEnd && cb.onEnd(sess.text.replace(/,\s*$/, '').trim());
       };
       try { rec.start(); } catch (e) { cb.onError && cb.onError(String(e.message || e)); return false; }
       this.rec = rec;
       this.active = true;
+      Level.start(); vib(20);
       return true;
     }
     stop() { if (this.rec) { try { this.rec.stop(); } catch (e) { /* ignore */ } } }
