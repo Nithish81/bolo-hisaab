@@ -38,7 +38,9 @@
   }
   function switchRow(key, label, def) {
     const on = LS.get(key, def) === 'on';
-    return `<label class="switch-row"><span>${esc(label)}</span><input type="checkbox" role="switch" data-pref="${key}" ${on ? 'checked' : ''}><i class="sw" aria-hidden="true"></i></label>`;
+    return `<div class="switch-row"><label class="sw-label" for="pf_${key}">${esc(label)}</label>
+      <button type="button" class="spk sw-spk" data-say="${esc(label)}" aria-label="🔊">🔊</button>
+      <label class="sw-hit"><input type="checkbox" role="switch" id="pf_${key}" data-pref="${key}" ${on ? 'checked' : ''}><i class="sw" aria-hidden="true"></i></label></div>`;
   }
 
   /** Settings card: text size, sunlight mode, vibration, install, guide again */
@@ -50,6 +52,7 @@
       <div class="field"><span>${esc(T('text_size'))}</span>${sizeButtons()}</div>
       ${switchRow('bh_contrast', T('sun_mode'), 'off')}
       ${'vibrate' in navigator ? switchRow('bh_vibrate', T('vibrate'), 'on') : ''}
+      ${'ontouchstart' in window ? switchRow('bh_swipe', T('swipe_tabs'), 'on') : ''}
       <div class="row gap wrap" style="margin-top:12px">${inst}<button class="btn ghost" type="button" id="guideAgain">👋 ${esc(T('guide_again'))}</button></div>
     </section>`;
   }
@@ -58,6 +61,7 @@
     root.querySelectorAll('[data-pref]').forEach((c) => {
       c.onchange = () => { LS.set(c.dataset.pref, c.checked ? 'on' : 'off'); applyPrefs(); buzz(); };
     });
+    root.querySelectorAll('.sw-spk').forEach((b) => { b.onclick = () => ctx.speakToggle(b, b.dataset.say, ctx.uiLang()); });
     const ib = root.querySelector('#instBtn');
     if (ib) ib.onclick = () => installNow();
     const g = root.querySelector('#guideAgain');

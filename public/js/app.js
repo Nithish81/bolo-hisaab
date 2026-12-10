@@ -129,9 +129,9 @@
     return T('n_days', units);
   }
 
-  function langOptions(selected, includeSpeechOnly) {
+  function langOptions(selected, includeSpeechOnly, short) {
     const all = Object.assign({}, I18N.LANGS, includeSpeechOnly ? I18N.SPEECH_ONLY : {});
-    return Object.entries(all).map(([code, l]) => `<option value="${code}" ${code === selected ? 'selected' : ''}>${esc(l.label)}</option>`).join('');
+    return Object.entries(all).map(([code, l]) => `<option value="${code}" ${code === selected ? 'selected' : ''}>${esc(short ? l.label.replace(/\s*\(.*\)\s*$/, '') : l.label)}</option>`).join('');
   }
 
   function speechCode(lang2) { return (I18N.LANGS[lang2] || I18N.SPEECH_ONLY[lang2] || { speech: 'en-IN' }).speech; }
@@ -290,7 +290,7 @@
 
   function addSpeakers(root) {
     root.querySelectorAll('input, select, textarea').forEach((el) => {
-      if (el.dataset.spk || el.type === 'hidden' || el.type === 'date' || el.classList.contains('no-speak')) return;
+      if (el.dataset.spk || el.type === 'hidden' || el.type === 'date' || el.type === 'checkbox' || el.type === 'radio' || el.classList.contains('no-speak')) return;
       el.dataset.spk = '1';
       const b = document.createElement('button');
       b.type = 'button';
@@ -357,13 +357,80 @@
   }
 
   let shellShown = false;
+  const TAB_ORDER = ['today', 'talk', 'pay', 'workers', 'days'];
+  let prevTab = -1;
+
+  // ---------- swipe left/right between the bottom tabs (like WhatsApp) ----------
+  (function swipeTabs() {
+    let sx = 0, sy = 0, st = 0, mode = '', from = -1;
+    const blocked = (el) => {
+      for (let n = el; n && n !== document.body; n = n.parentElement) {
+        if (n.matches && n.matches('input, textarea, select, [contenteditable], .no-swipe, .dlg-back, .guide-back')) return true;
+        if (n.scrollWidth > n.clientWidth + 4) { const ox = getComputedStyle(n).overflowX; if (ox === 'auto' || ox === 'scroll') return true; }
+      }
+      return false;
+    };
+    const curTab = () => { const h = (location.hash.replace(/^#\/?/, '') || 'today').split('/'); return h.length === 1 ? TAB_ORDER.indexOf(h[0]) : -1; };
+    document.addEventListener('touchstart', (e) => {
+      mode = '';
+      if (localStorage.getItem('bh_swipe') === 'off' || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      from = curTab();
+      if (from < 0 || t.clientX < 24 || t.clientX > innerWidth - 24 || blocked(e.target)) return;
+      sx = t.clientX; sy = t.clientY; st = Date.now(); mode = 'wait';
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (!mode) return;
+      const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (mode === 'wait') {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { mode = ''; return; }
+        if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.6) mode = 'drag'; else return;
+      }
+      const edge = (dx > 0 && from === 0) || (dx < 0 && from === TAB_ORDER.length - 1);
+      $app.style.transition = 'none';
+      $app.style.transform = `translateX(${dx * (edge ? 0.12 : 0.35)}px)`;
+      $app.style.opacity = String(1 - Math.min(0.35, Math.abs(dx) / innerWidth * 0.6));
+    }, { passive: true });
+    document.addEventListener('touchend', (e) => {
+      if (mode !== 'drag') { mode = ''; return; }
+      mode = '';
+      const dx = (e.changedTouches[0] || {}).clientX - sx;
+      const fast = Math.abs(dx) > 70 && Math.abs(dx) / Math.max(1, Date.now() - st) > 0.6;
+      const to = from + (dx < 0 ? 1 : -1);
+      $app.style.transition = 'transform .22s var(--ease), opacity .22s';
+      $app.style.opacity = '';
+      if ((Math.abs(dx) > innerWidth * 0.3 || fast) && to >= 0 && to < TAB_ORDER.length) {
+        buzz(12);
+        location.hash = '#/' + TAB_ORDER[to];
+      } else $app.style.transform = '';
+    }, { passive: true });
+  })();
+
+  // ---------- frozen headers: big title at the top, one short line once you scroll ----------
+  (function stickyHeads() {
+    const top = document.getElementById('topbar');
+    const setH = () => document.documentElement.style.setProperty('--topH', (top ? top.offsetHeight : 0) + 'px');
+    setH(); window.addEventListener('resize', setH);
+    if (window.ResizeObserver && top) new ResizeObserver(setH).observe(top);
+    let on = false;
+    window.addEventListener('scroll', () => {
+      const y = window.scrollY;
+      if (!on && y > 70) { on = true; document.documentElement.classList.add('scrolled'); }
+      else if (on && y < 12) { on = false; document.documentElement.classList.remove('scrolled'); }
+    }, { passive: true });
+  })();
   async function router() {
     stopSpeaking();
     if (listener.active) listener.stop();
     const hash = location.hash.replace(/^#\/?/, '') || 'today';
     const [page, arg] = hash.split('/');
     document.body.classList.toggle('worker-mode', page === 'r');
-    $app.classList.remove('page-in'); void $app.offsetWidth; $app.classList.add('page-in');
+    const tabNow = TAB_ORDER.indexOf(page === 'worker' ? 'workers' : page || 'today');
+    const dir = tabNow >= 0 && prevTab >= 0 && tabNow !== prevTab ? (tabNow > prevTab ? 'slide-l' : 'slide-r') : 'page-in';
+    if (tabNow >= 0) prevTab = tabNow;
+    $app.style.transform = ''; $app.style.transition = '';
+    $app.classList.remove('page-in', 'slide-l', 'slide-r'); void $app.offsetWidth; $app.classList.add(dir);
+    if (dir !== 'page-in') window.scrollTo(0, 0);
     try {
       if (page === 'r') return renderReceipt(arg);
       await refresh();
@@ -417,16 +484,16 @@
     const step = lastSaved ? 3 : draft ? 2 : 1;
     const firstName = (s.employerName || '').split(/[\s(]/)[0];
     $app.innerHTML = `
-      <section class="today-head">
+      <section class="today-head sticky-head">
         <div>
           <div class="hello">${esc(T('hello'))}${firstName ? ', ' + esc(firstName) : ''} <span class="wave">👋</span></div>
           <h1>${esc(T('title_today'))}</h1>
         </div>
-        <div class="row gap wrap">
-          <label class="chip-input">📅 <input type="date" id="date" value="${esc((draft && draft.date) || today())}"></label>
-          <label class="chip-input lang-chip">🗣️ <select id="lang">${langOptions(l, true)}</select></label>
-        </div>
       </section>
+      <div class="day-bar">
+        <label class="day-bar-cell">📅 <input type="date" id="date" value="${esc((draft && draft.date) || today())}"></label>
+        <label class="day-bar-cell lang-chip">🗣️ <select id="lang" class="no-speak">${langOptions(l, true, true)}</select></label>
+      </div>
       ${issuesBanner()}
       ${stepper(step)}
 
@@ -1009,7 +1076,7 @@
     const cats = Object.entries(PB.CATS);
     const list = PB.PHRASES.filter((p) => p.cat === talk.cat);
     $app.innerHTML = `
-      <section class="today-head">
+      <section class="today-head sticky-head">
         <div><div class="hello">💬 ${esc(T('nav_talk'))}</div><h1>${esc(T('talk_title'))}</h1></div>
       </section>
       <p class="muted talk-sub">${esc(T('talk_sub'))}</p>
@@ -1098,7 +1165,7 @@
   let workersView = 'people';
 
   function viewToggle() {
-    return `<div class="view-toggle" role="tablist">
+    return `<div class="view-toggle sticky-head" role="tablist">
       <button class="${workersView === 'people' ? 'on' : ''}" data-view="people">${esc(T('tab_workers'))}</button>
       <button class="${workersView === 'rates' ? 'on' : ''}" data-view="rates">${esc(T('tab_rates'))}</button>
     </div>`;
@@ -1476,8 +1543,8 @@
     const totalAdv = adv.reduce((s, w) => s - w.balance, 0);
     const micOk = Listener.supported();
     $app.innerHTML = `
-      <section class="today-head">
-        <div><h1>${esc(T('pay_title'))}</h1></div>
+      <section class="today-head sticky-head">
+        <div><h1>${esc(T('pay_title'))}<span class="compact-only"> · ${rupees(totalOwed)} ${esc(T('owed_short'))}</span></h1></div>
         <button class="btn small ghost" id="paySay">${esc(T('read_aloud'))}</button>
       </section>
       <p class="muted tiny pay-sub">${esc(T('pay_sub'))}</p>

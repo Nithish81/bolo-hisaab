@@ -705,3 +705,65 @@ html.mic-live .row-mic.listening, html.mic-live .mic-small.listening { box-shado
 html.hc body { background: #fff; }
 .dlg-acts .btn { white-space: normal; text-align: center; line-height: 1.25; padding-left: 10px; padding-right: 10px; }
 @media (max-width: 420px) { .dlg-acts { grid-template-columns: 1fr; } .dlg-acts [data-a="yes"] { order: -1; } }
+
+/* ===== Round 3 UI polish (10 Dec): switches, day bar, mic card, frozen headers, slide/swipe ===== */
+/* Settings switches: label · 🔊 · switch, always lined up */
+.switch-row { display: grid; grid-template-columns: 1fr 44px 58px; align-items: center; gap: 10px; cursor: default; }
+.switch-row .sw-label { cursor: pointer; }
+.switch-row .sw-spk { justify-self: center; }
+.switch-row .sw-hit { display: grid; place-items: center; min-height: 48px; cursor: pointer; position: relative; }
+
+/* Today: date + language as one balanced bar with two equal halves */
+.day-bar { display: grid; grid-template-columns: 1fr 1fr; background: #fff; border-radius: 18px; box-shadow: var(--shadow); margin: 0 0 12px; overflow: hidden; }
+.day-bar-cell { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 14px; min-height: 56px; min-width: 0; font-size: 1.05rem; }
+.day-bar-cell + .day-bar-cell { border-left: 1px solid var(--line); }
+.day-bar-cell input, .day-bar-cell select { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--ink); padding: 8px 2px; min-height: 44px; }
+.day-bar-cell input:focus, .day-bar-cell select:focus { outline: none; }
+.day-bar-cell:focus-within { background: #fbf6e8; }
+.day-bar .lang-chip:hover { box-shadow: none; }
+html.hc .day-bar { border: 2px solid #1a1a1a; box-shadow: none; }
+
+/* Today: tighter mic card so your words are visible without scrolling */
+.speak-card { padding-top: 14px; }
+@media (max-width: 640px) {
+  .speak-card .mic-ring { width: 150px; height: 150px; }
+  .speak-card .mic { width: 104px; height: 104px; }
+  .speak-card .wave-ring { inset: 14px; }
+  .speak-card .bubble { margin-top: 12px; }
+  .stepper { margin-bottom: 10px; }
+}
+
+/* frozen headers: the bar with the logo stays; the page title stays as one short line once you scroll */
+.topbar { position: sticky; top: 0; z-index: 30; }
+.sticky-head { position: sticky; top: var(--topH, 64px); z-index: 14; transition: padding .2s var(--ease), box-shadow .2s; }
+.today-head.sticky-head { background: var(--bg); margin-left: -10px; margin-right: -10px; padding: 6px 14px 4px; border-radius: 0 0 16px 16px; }
+.today-head h1 { transition: font-size .2s var(--ease); }
+.compact-only { display: none; }
+html.scrolled .today-head.sticky-head { padding-top: 8px; padding-bottom: 8px; box-shadow: 0 6px 14px -8px rgba(0,0,0,.18); background: rgba(247, 243, 234, .97); }
+html.scrolled .sticky-head .hello { display: none; }
+html.scrolled .sticky-head h1 { font-size: 1.12rem; }
+html.scrolled .sticky-head .compact-only { display: inline; color: var(--green); }
+html.scrolled .sticky-head .btn.small { min-height: 40px; padding-top: 4px; padding-bottom: 4px; }
+.view-toggle.sticky-head { background: var(--bg); padding-top: 6px; padding-bottom: 6px; }
+html.scrolled .view-toggle.sticky-head { box-shadow: 0 6px 14px -8px rgba(0,0,0,.18); }
+html.hc.scrolled .sticky-head, html.hc .today-head.sticky-head { background: #fff; }
+
+/* tab change: slide in from the side you are going to (follows swipe direction) */
+#app.slide-l { animation: bh-slide-l .3s var(--ease) both; }
+#app.slide-r { animation: bh-slide-r .3s var(--ease) both; }
+@keyframes bh-slide-l { from { opacity: 0; transform: translateX(42px); } to { opacity: 1; transform: none; } }
+@keyframes bh-slide-r { from { opacity: 0; transform: translateX(-42px); } to { opacity: 1; transform: none; } }
+#app { touch-action: pan-y; }
+@media (prefers-reduced-motion: reduce) { #app.slide-l, #app.slide-r { animation: none; } }
+.people { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+/* frozen header on one line: title (shortened if needed) + small button */
+html.scrolled .today-head.sticky-head { flex-wrap: nowrap; align-items: center; }
+html.scrolled .today-head.sticky-head > div { min-width: 0; }
+html.scrolled .today-head.sticky-head h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.scrolled .today-head.sticky-head .btn { flex: none; }
+/* Workers: the two tabs become a full-width bar with equal halves */
+.view-toggle.sticky-head { display: flex; width: 100%; padding: 4px; box-shadow: 0 0 0 6px var(--bg); }
+.view-toggle.sticky-head button { flex: 1; min-height: 46px; }
+html.scrolled .view-toggle.sticky-head { box-shadow: 0 0 0 6px var(--bg), 0 10px 14px -6px rgba(0,0,0,.18); }
+html.scrolled #paySay { font-size: 0; min-width: 48px; padding: 0 10px; }
+html.scrolled #paySay::before { content: "🔊"; font-size: 1.15rem; }

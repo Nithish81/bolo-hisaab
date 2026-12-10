@@ -307,6 +307,8 @@
     sun_mode: ['Sunlight mode (strong colours)', 'ఎండలో కూడా కనిపించేలా (గాఢమైన రంగులు)', 'धूप में भी साफ़ (गहरे रंग)'],
     vibrate: ['Vibrate on taps', 'నొక్కినప్పుడు వైబ్రేట్', 'दबाने पर वाइब्रेट'],
     off: ['Off', 'ఆఫ్', 'बंद'],
+    owed_short: ['due', 'బాకీ', 'बाकी'],
+    swipe_tabs: ['Swipe left/right to change tabs', 'ఎడమ/కుడికి జరిపి ట్యాబ్ మార్చండి', 'बाएँ/दाएँ खिसकाकर टैब बदलें'],
     guide_again: ['Show the welcome guide again', 'పరిచయం మళ్ళీ చూపించు', 'परिचय फिर से दिखाएँ'],
     day_cancelled: ['Day cancelled', 'రోజు రద్దు చేశాం', 'दिन रद्द किया'],
     keep: ['No, keep it', 'వద్దు', 'नहीं, रहने दें'],
