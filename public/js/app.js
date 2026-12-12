@@ -710,10 +710,16 @@
   function readBackLines(spoken, items) {
     const l = UI.uiLang(lang());
     const amt = (n) => (n ? (spoken ? sayRs(n) : I18N.fmtAmt(n)) : 0);
-    return UI.readBack(l, (items || draft.items).map((it) => {
+    const lines = UI.readBack(l, (items || draft.items).map((it) => {
       const k = workById(it.workId);
       return { name: nameIn(workerById(it.workerId), l) || it.name, work: it.work, advance: amt(it.advance), payment: amt(it.payment), workName: k ? I18N.workName(k.names, l) : '', acres: k && k.unit === 'acre' ? it.acres : 0 };
     }));
+    // "కొత్తగా సరోజ వచ్చింది": say the new person too, so the owner never thinks the day is complete without them
+    if (!items && draft && draft.newNames && draft.newNames.length) {
+      const say = draft.newNames.map((n) => T('rb_new', (l === 'en' ? n.name : n.heard) || n.name));
+      lines.splice(Math.max(1, lines.length - 1), 0, ...say);
+    }
+    return lines;
   }
 
   async function readBack(auto) {
@@ -786,7 +792,7 @@
               <select name="lang" title="${esc(T('f_lang'))}">${langOptions('hi', false)}</select>
               <input name="wage" type="number" min="0" step="10" value="600" title="${esc(T('f_wage'))}" style="width:90px">
               <input name="name" value="${esc(n.name)}" title="${esc(T('f_name'))}" style="width:120px">
-              <button class="btn small primary">${esc(T('add_name', n.name))}</button>
+              <button class="btn small primary">${esc(T('add_name', UI.uiLang(lang()) === 'en' ? n.name : (n.heard || n.name)))}</button>
             </form>
           </div>`).join('')}
         ${draft.unmatched.length && !draft.newNames.length ? `<div class="notice warn">${esc(T('no_match'))} ${draft.unmatched.map((u) => `<em>“${esc(u)}”</em>`).join(', ')}</div>` : ''}
