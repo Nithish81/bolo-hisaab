@@ -27,8 +27,11 @@ const MAX_DEMOS = 300;
 const ledgers = new Map();
 const remote = db.enabled() ? (id, doc) => db.saveLedger(id, doc) : null;
 
-const mainStore = new Store(DATA_FILE, { ledgerId: 'main', remote });
-if (!mainStore.load() && DEMO_SEED) { seed(mainStore); mainStore.save(); console.log('Fresh start: loaded demo workers'); }
+// The main ledger sends nothing to Neon until start() has read Neon's copy: a fresh server
+// (Render starts with an empty disk) must never overwrite the saved ledger with demo data.
+const mainStore = new Store(DATA_FILE, { ledgerId: 'main', remote: null });
+const hadFile = mainStore.load();
+if (!hadFile && DEMO_SEED && !db.enabled()) { seed(mainStore); mainStore.save(); console.log('Fresh start: loaded demo workers'); }
 ledgers.set('main', mainStore);
 
 const loading = new Map();
@@ -324,8 +327,15 @@ async function start() {
       await db.init();
       const doc = await db.loadLedger('main');
       if (doc) { mainStore.loadText(doc); await mainStore.save(); console.log('  storage: Neon (loaded main ledger)'); }
-      else { await db.saveLedger('main', JSON.stringify(mainStore.data)); console.log('  storage: Neon (first copy of main ledger saved)'); }
+      else {
+        if (!hadFile && DEMO_SEED) { seed(mainStore); console.log('Fresh start: loaded demo workers'); }
+        await mainStore.save();
+        await db.saveLedger('main', JSON.stringify(mainStore.data)); console.log('  storage: Neon (first copy of main ledger saved)');
+      }
+      mainStore.remote = remote;   // from now on every save also goes to Neon
     } catch (e) {
+      // Neon could not be read: work from the local file only, and never push this copy over Neon's
+      if (!hadFile && DEMO_SEED) { seed(mainStore); await mainStore.save(); }
       console.error('  storage: Neon unreachable, using the local file only —', e.message);
     }
   }
