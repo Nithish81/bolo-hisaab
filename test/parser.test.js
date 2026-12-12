@@ -265,3 +265,62 @@ test('"two point five" said in words', () => {
   const P = require('../public/js/parser.js');
   for (const [t, v] of [['రెండు పాయింట్ ఐదు', 2.5], ['two point five', 2.5], ['ఒకటి పాయింట్ ఐదు', 1.5], ['दो पॉइंट पाँच', 2.5]]) assert.strictEqual(P.firstNumber(t), v, t);
 });
+
+// ---- Off-script English / Hindi / Telugu (robot test, 12 Dec) ----
+{
+  const { defaultWorks } = require('../server/store.js');
+  const { works, categories } = defaultWorks();
+  const WW = W.concat([{ id: 'x', name: 'Mallesh', aliases: [] }]);
+  const p = (t) => P.parse(t, WW, { works, categories });
+  const g = (r, id) => r.items.find((i) => i.workerId === id) || {};
+
+  test('"half" is half a day, never ploughing (हल)', () => {
+    const r = p('Raju half day, gave Ramesh 300 advance');
+    assert.strictEqual(g(r, 'j').work, 0.5);
+    assert.strictEqual(g(r, 'j').workId === 'k_nagali', false);
+    assert.strictEqual(g(r, 'r').advance, 300);
+  });
+  test('decimals and "and a half"', () => {
+    assert.strictEqual(g(p('Mallesh ploughed 2.5 acres'), 'x').acres, 2.5);
+    assert.strictEqual(g(p('Murugan sprayed three and a half acres'), 'm').acres, 3.5);
+    assert.strictEqual(g(p('Murugan sprayed three and a half acres'), 'm').workId, 'k_mandhu');
+    assert.strictEqual(g(p('Ramesh worked 2 and a half days'), 'r').work, 2.5);
+  });
+  test('English negation, except, nobody', () => {
+    assert.strictEqual(g(p("Suresh didn't come today"), 's').work, 0);
+    assert.strictEqual(g(p("Lakshmi was sick, she didn't come"), 'l').work, 0);
+    const e = p('All workers came except Lakshmi');
+    assert.strictEqual(g(e, 'l').work, 0); assert.strictEqual(g(e, 'j').work, 1);
+    const e2 = p('Everyone except Ramesh and Suresh came');
+    assert.strictEqual(g(e2, 'r').work, 0); assert.strictEqual(g(e2, 's').work, 0); assert.strictEqual(g(e2, 'l').work, 1);
+    assert.strictEqual(g(p('అందరూ వచ్చారు సురేష్ తప్ప'), 's').work, 0);
+    assert.strictEqual(g(p('राजू, रमेश के अलावा सब आए'), 'j').work, 0);
+    for (const t of ['nobody came today', 'आज कोई नहीं आया', 'ఈరోజు ఎవరూ రాలేదు']) {
+      const r = p(t); assert.strictEqual(r.newNames.length, 0, t); assert.ok(r.items.length && r.items.every((i) => i.work === 0), t);
+    }
+  });
+  test('English words that sound like number words stay words', () => {
+    const r = p('Today Raju Lakshmi Suresh transplanting in paddy');
+    assert.strictEqual(g(r, 'j').payment, 0); assert.strictEqual(g(r, 'j').workId, 'k_naatu');
+    assert.strictEqual(g(p('Raju worked for 3 days this week'), 'j').payment, 0);
+    const m = p('Everyone came today, Mallesh did 2 acres of harrowing');
+    assert.strictEqual(g(m, 'x').work, 1); assert.strictEqual(g(m, 'x').acres, 2);
+  });
+  test('corrections in English', () => {
+    assert.strictEqual(g(p('Ramesh advance 2000 not 200'), 'r').advance, 2000);
+    const c = g(p('Raju 500, no sorry, 600 advance'), 'j');
+    assert.strictEqual(c.advance, 600); assert.strictEqual(c.payment, 0);
+    assert.strictEqual(g(p('Ramesh worked half a day and took two hundred rupees advance'), 'r').advance, 200);
+    assert.strictEqual(g(p('Lakshmi came late, count it as half day'), 'l').work, 0.5);
+  });
+  test('unknown names are offered, also next to known ones', () => {
+    assert.deepStrictEqual(p('Gopal and Raju came today').newNames.map((n) => n.name), ['Gopal']);
+    assert.deepStrictEqual(p('Rahul and Priya came today').newNames.map((n) => n.name), ['Rahul', 'Priya']);
+    assert.ok(p('Rajesh came today').newNames.some((n) => n.name === 'Rajesh'));
+    assert.strictEqual(p('Ramesh took 1500 advance yesterday').newNames.length, 0);
+  });
+  test('Hindi "सबको पूरा हिसाब" pays everyone in full', () => {
+    const r = P.parsePayments('सबको पूरा हिसाब', W);
+    assert.ok(r.all && r.all.full);
+  });
+}

@@ -132,7 +132,7 @@
 
   // ---------- 3. Keyword lists (written naturally, normalised at load) ----------
   const KW = {
-    all: { exact: ['all', 'sab', 'sabhi', 'sare', 'saare', 'sagle', 'sagale', 'sabai', 'sobai'],
+    all: { exact: ['all', 'sab', 'sabko', 'sabke', 'sabka', 'sabako', 'sabake', 'sabaka', 'sabhiko', 'sabiko', 'sabon', 'sabhi', 'everyone', 'sare', 'saare', 'sagle', 'sagale', 'sabai', 'sobai'],
       prefix: ['everyone', 'everybody', 'andaru', 'andaroo', 'andari', 'ellar', 'ellaar', 'migata', 'mittavaru'] },
     half: { exact: ['aadha', 'aadhe', 'aadhi', 'adha', 'ara', 'arai', 'ardha', 'ardhe', 'ardho', 'ardhek', 'ardhak'],
       prefix: ['half', 'sagam', 'sagan', 'sagaa'] },
@@ -140,7 +140,7 @@
       prefix: ['poorthi', 'purthi', 'mulu'] },
     present: { exact: ['came', 'come', 'aaya', 'aaye', 'aayi', 'aae', 'aaen', 'aai', 'aayaa', 'aala', 'aale', 'present', 'hajar', 'haajar', 'hazir', 'haazir', 'hajir', 'worked', 'kaam', 'pani'],
       prefix: ['vacc', 'vachh', 'vach', 'vacch', 'vandh', 'vanth', 'band', 'esech', 'eseche', 'chesad', 'chesar', 'chesin'] },
-    absent: { exact: ['absent', 'leave', 'chutti', 'chhutti', 'off'],
+    absent: { exact: ['absent', 'leave', 'chutti', 'chhutti', 'off', 'sick', 'missing'],
       prefix: ['raledu', 'raaledu', 'raale', 'rale', 'selav', 'varal', 'varavil', 'barlil', 'barali', 'aseni', 'asheni', 'gairhaj', 'gerhaj'] },
     advance: { exact: ['uchal', 'agau', 'peshgi', 'agrim', 'upfront', 'munduga'],
       prefix: ['advan', 'adwan', 'edvan', 'edwan', 'adavan', 'edavan', 'mungad', 'munpan', 'munbana'] },
@@ -149,12 +149,14 @@
     acre: { exact: ['acre', 'acres', 'ekad', 'ekar', 'ekara', 'ekare', 'ekkar'], prefix: ['ekar', 'ekad', 'acre', 'ekkar', 'eker'] },
     days: { exact: ['rojuki', 'rojuku', 'rojukki', 'dinka', 'dinke', 'perday', 'daily', 'din', 'dina', 'day', 'days', 'roju', 'rojulu', 'rojul', 'naal', 'naalu', 'nal', 'dinam', 'divas', 'diwas', 'dibas', 'dibos'], prefix: [] },
     // Negations: "not came" = absent, "not 500" = cancel that number, "500 kaadu" = cancel
-    neg: { exact: ['not', 'nahi', 'nahin', 'nahii', 'naahi', 'nai', 'illa', 'illai', 'no', 'kaadu', 'kadu', 'kaadhu', 'alla', 'nako'], prefix: [] },
+    neg: { exact: ['not', 'didnt', 'didn', 'dont', 'doesnt', 'wasnt', 'werent', 'couldnt', 'cannot', 'cant', 'never', 'nahi', 'nahin', 'nahii', 'naahi', 'nai', 'illa', 'illai', 'no', 'kaadu', 'kadu', 'kaadhu', 'alla', 'nako'], prefix: [] },
     // Self-corrections: what follows replaces what was said before
     fix: { exact: ['actually', 'sorry', 'correction', 'wait', 'instead', 'matlab', 'ante', 'balki'], prefix: ['correct'] },
     // "him / her / to him": refers to the last worker mentioned
     pronoun: { exact: ['him', 'her', 'he', 'she', 'them', 'they', 'usko', 'unko', 'usne', 'unhe', 'unhone', 'isko', 'atanu', 'ataniki', 'ataniki', 'atadu', 'aame', 'aameki', 'aamekii', 'vaadu', 'vaadiki', 'vadiki', 'aayana', 'aayanaki', 'avanukku', 'avalukku', 'avan', 'aval', 'avanige', 'avalige', 'tyala', 'tila'], prefix: [] },
     sep: { exact: ['and', 'aur', 'or', 'mariyu', 'inka', 'inkaa', 'tarvata', 'then', 'phir', 'matte', 'mattu', 'ebong', 'aani', 'also'], prefix: [] },
+    except: { exact: ['except', 'excluding', 'expect', 'besides', 'tappa', 'thappa', 'tapa', 'chodkar', 'chhodkar', 'chodke', 'chhodke', 'siway', 'sivay', 'siwa', 'siva', 'alava', 'alawa'], prefix: [] },
+    nobody: { exact: ['nobody', 'noone', 'none', 'koi', 'evaru', 'evvaru', 'yevaru', 'evaroo', 'evvaroo'], prefix: [] },
     rupee: { exact: ['rs', 'rupees', 'rupee', 'rupaye', 'rupaya', 'rupay', 'rupayalu', 'rupayi', 'rupai', 'taka', 'rupaai', 'rupa', 'inr'], prefix: [] },
   };
   const KWN = {};
@@ -206,7 +208,12 @@
   const NUM_UNITS_N = new Map(Object.entries(NUM_UNITS).map(([k, v]) => [norm(k), v]));
   const NUM_MULT_N = new Map(Object.entries(NUM_MULT).map(([k, v]) => [norm(k), v]));
   const pairs = (str) => { const a = str.trim().split(/\s+/), out = []; for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], Number(a[i + 1])]); return out; };
-  for (const list of Object.values(NUM_NATIVE)) for (const [w, v] of pairs(list)) { const k = wordKey(w); if (k && !NUM_UNITS_N.has(k)) NUM_UNITS_N.set(k, v); }
+  // keys that exist only in native scripts: a Latin word with the same key is English, not a number ("this" ≠ तीस)
+  const NATIVE_ONLY = new Set();
+  for (const [lang, list] of Object.entries(NUM_NATIVE)) for (const [w, v] of pairs(list)) { const k = wordKey(w); if (k && !NUM_UNITS_N.has(k)) { NUM_UNITS_N.set(k, v); if (lang !== 'en') NATIVE_ONLY.add(k); } }
+  // English words that sound like romanised number words
+  const EN_FILLER = new Set(['of', 'on', 'in', 'at', 'to', 'a', 'an', 'the', 'is', 'was', 'for', 'so', 'by', 'it', 'he\'s', 'did', 'do', 'does']);
+  const EN_NOT_NUM = new Set(['this', 'these', 'paddy', 'do', 'does', 'tin', 'char', 'did', 'oka', 'ara', 'edu', 'padi']);
   for (const [w, v] of pairs(NUM_MULT_NATIVE)) { const k = wordKey(w); if (k && !NUM_MULT_N.has(k)) NUM_MULT_N.set(k, v); }
   const SADHE = new Set(['sadhe', 'saade', 'sade', 'saadhe'].map(norm).concat([wordKey('साढ़े'), wordKey('साढे')]));
   // Spoken endings vary a lot (vandalu, vandala, vandalo, vandhaloo...), so match by stem too
@@ -299,15 +306,16 @@
   // ---------- 4. Tokenise + classify ----------
   function tokenize(text) {
     const out = [];
-    text = String(text).replace(/(\d),(?=\d{2,3}\b)/g, '$1').replace(/(\p{L})-(?=\p{L})/gu, '$1 ');   // "twenty-five" → two words
+    text = String(text).replace(/(\d),(?=\d{2,3}\b)/g, '$1').replace(/(\p{L})-(?=\p{L})/gu, '$1 ')   // "twenty-five" → two words
+      .replace(/(\d)\.(?=\d)/g, '$1\u0001');   // keep "2.5" whole (a dot between digits is a decimal point)
     // split on punctuation (kept as separators) and whitespace
     const re = /([,.;!?।॥\n]+)|([^\s,.;!?।॥\n]+)/g;
     let m;
     while ((m = re.exec(text))) {
       if (m[1]) { out.push({ raw: m[1], sep: true }); continue; }
       // split "500advance" / "₹500" / "Rs.500" into number + word
-      const parts = m[2].replace(/[₹]/g, ' ').split(/(?<=\d)(?=\D)|(?<=\D)(?=\d)/).filter((p) => p.trim());
-      for (const p of parts) out.push({ raw: p.replace(/[^\p{L}\p{M}\p{N}]/gu, '') });
+      const parts = m[2].replace(/[₹]/g, ' ').split(/(?<=[\d\u0001])(?=[^\d\u0001])|(?<=[^\d\u0001])(?=\d)/).filter((p) => p.trim());
+      for (const p of parts) out.push({ raw: p.replace(/[^\p{L}\p{M}\p{N}\u0001]/gu, '').replace(/\u0001/g, '.') });
     }
     return out.filter((t) => t.sep || t.raw);
   }
@@ -335,10 +343,12 @@
 
   function matchWork(key, workIndex) {
     let best = null;
+    // English verb forms: sprayed / spraying / harrowed / ploughed → the base word
+    const stem = /(ing|ed)$/.test(key) && key.length >= 6 ? key.replace(/(ing|ed)$/, '').replace(/i$/, 'i').replace(/y$/, 'i') : null;
     for (const e of workIndex) {
       let score = 0;
-      if (key === e.key) score = 1;
-      else if (key.length > e.key.length && key.startsWith(e.key) && key.length - e.key.length <= 3) score = 0.9; // పత్తిలో, नाटु-का
+      if (key === e.key || (stem && stem === e.key)) score = 1;
+      else if (e.key.length >= 4 && key.length > e.key.length && key.startsWith(e.key) && key.length - e.key.length <= 3) score = 0.9; // పత్తిలో, नाटु-का (not "half" → हल)
       else if (e.key.length >= 5 && similarity(key, e.key) >= 0.8) score = 0.8;
       if (score && (!best || score > best.score || (score === best.score && e.kind === 'work'))) best = { kind: e.kind, id: e.id, score };
     }
@@ -356,7 +366,9 @@
       if (t.sep) { t.kind = 'sep'; continue; }
       const key = wordKey(t.raw);
       t.key = key;
+      if (/^\d+(\.\d+)?$/.test(t.raw)) { t.kind = 'num'; t.value = parseFloat(t.raw); continue; }
       if (/^\d+(\.\d+)?$/.test(key)) { t.kind = 'num'; t.value = parseFloat(key); continue; }
+      const latin = /^[a-z]+$/i.test(t.raw);
       // A worker's exact name wins over everything else (so "Lakshmi" never reads as "lakh")
       const strong = matchName(key, nameIndex);
       if (strong && strong.score >= 0.95) { t.kind = 'name'; t.worker = strong; continue; }
@@ -364,7 +376,7 @@
       if (/^साठ/.test(t.raw)) { t.kind = 'numword'; t.value = 60; continue; }
       if (/^साथ/.test(t.raw)) { t.kind = 'other'; continue; }
       if (SADHE.has(key)) { t.kind = 'numword'; t.value = 0; t.sadhe = true; continue; }
-      if (NUM_UNITS_N.has(key)) { t.kind = 'numword'; t.value = NUM_UNITS_N.get(key); continue; }
+      if (NUM_UNITS_N.has(key) && !(latin && (NATIVE_ONLY.has(key) || EN_NOT_NUM.has(t.raw.toLowerCase())))) { t.kind = 'numword'; t.value = NUM_UNITS_N.get(key); continue; }
       // "వెయ్యిన్నర" = 1500 / "వందన్నర" = 150 (checked before the stem match below eats it as plain 1000)
       if (/nara$/.test(key) && key.length > 5 && multValue(key.slice(0, -4))) { t.kind = 'num'; t.value = multValue(key.slice(0, -4)) * 1.5; continue; }
       const mv = multValue(key);
@@ -393,8 +405,9 @@
       // Keywords before names, so "aaya" never matches a worker called Aaya by accident... unless exact
       const nm = matchName(key, nameIndex);
       if (nm && nm.score >= 0.95) { t.kind = 'name'; t.worker = nm; continue; }
+      if (latin && EN_FILLER.has(t.raw.toLowerCase())) { t.kind = 'other'; continue; }
       let kw = null;
-      for (const kind of ['sep', 'rupee', 'acre', 'days', 'neg', 'fix', 'pronoun', 'advance', 'payment', 'half', 'full', 'absent', 'present', 'all']) {
+      for (const kind of ['sep', 'rupee', 'acre', 'days', 'neg', 'except', 'nobody', 'fix', 'pronoun', 'advance', 'payment', 'half', 'full', 'absent', 'present', 'all']) {
         if (isKw(kind, key)) { kw = kind; break; }
       }
       if (kw) { t.kind = kw; continue; }
@@ -428,7 +441,12 @@
           }
           raw.push(u.raw); j++;
         }
-        out.push({ kind: 'num', value: total + current, raw: raw.join(' ') });
+        // "three and a half" / "2 and half" → 3.5 / 2.5
+        const lw = (k) => tokens[k] && String(tokens[k].raw || '').toLowerCase();
+        let plus = 0;
+        if (lw(j) === 'and' && lw(j + 1) === 'a' && tokens[j + 2] && tokens[j + 2].kind === 'half') { plus = 0.5; raw.push('and a half'); j += 3; }
+        else if (lw(j) === 'and' && tokens[j + 1] && tokens[j + 1].kind === 'half') { plus = 0.5; raw.push('and half'); j += 2; }
+        out.push({ kind: 'num', value: total + current + plus, raw: raw.join(' ') });
         i = j;
       } else { out.push(t); i++; }
     }
@@ -437,7 +455,7 @@
 
   // ---------- 5. Walk the words ----------
   // Fillers that are never a worker's name (used when guessing a new name)
-  const NOT_NAMES = new Set(['today', 'yesterday', 'okay', 'ok', 'its', 'it', 'is', 'was', 'i', 'have', 'has', 'had', 'the', 'a', 'an', 'to', 'for', 'of', 'my', 'me', 'we', 'did', 'do', 'and', 'so', 'also', 'only', 'more', 'extra', 'just', 'then', 'came', 'work', 'day',
+  const NOT_NAMES = new Set(['count', 'consider', 'mark', 'make', 'put', 'treat', 'as', 'it', 'him', 'her', 'both', 'yes', 'hello', 'hi', 'note', 'record', 'add', 'save', 'write', 'sick', 'lunch', 'acre', 'acres', 'rupees', 'rupee', 'took', 'taken', 'take', 'borrowed', 'liya', 'liye', 'lie', 'lia', 'li', 'gave', 'give', 'pay', 'paid', 'please', 'also', 'worked', 'came', 'come', 'went', 'left', 'early', 'late', 'but', 'with', 'week', 'this', 'that', 'there', 'here', 'yesterday', 'tomorrow', 'today', 'yesterday', 'okay', 'ok', 'its', 'it', 'is', 'was', 'i', 'have', 'has', 'had', 'the', 'a', 'an', 'to', 'for', 'of', 'my', 'me', 'we', 'did', 'do', 'and', 'so', 'also', 'only', 'more', 'extra', 'just', 'then', 'came', 'work', 'day',
     'aaj', 'kal', 'ne', 'ko', 'ki', 'ka', 'ke', 'hai', 'tha', 'thi', 'maine', 'mene', 'main', 'ivala', 'ivvala', 'eeroju', 'ee', 'ninna', 'nenu', 'naa', 'ki', 'ku', 'gaaru', 'garu', 'inru', 'naan', 'indu', 'naanu', 'aamhi', 'mi', 'aami', 'aaj', 'ajke', 'kooli', 'kuli', 'majuri', 'wage', 'wages', 'money', 'paisa', 'paise', 'dabbulu', 'dabbu',
     'kottudu', 'dunnudu', 'vesudu', 'tiyudu', 'erudu', 'pani', 'lo', 'polam', 'chenu', 'khet', 'field', 'farm'].map(norm));
 
@@ -457,7 +475,9 @@
     const unmatched = [];
     const newNames = [];
     let allPresent = false;
+    let allAbsent = false;
     let lastGroup = [];
+    let exceptNext = false;   // "everyone came except Lakshmi" → the names that follow were absent
 
     const getItem = (w) => {
       if (!items.has(w.id)) items.set(w.id, { workerId: w.id, name: w.name, work: null, workId: null, acres: 0, advance: null, payment: null, flags: [], heard: [] });
@@ -483,8 +503,12 @@
       } else if (!target.length && !groupAll) {
         if (a.any) {
           unmatched.push(snippet.join(' '));
-          const cand = others.find((o) => o.key.length >= 3 && !NOT_NAMES.has(o.key) && !/^\d/.test(o.key));
-          if (cand && !newNames.some((n) => n.key === cand.key)) newNames.push({ heard: cand.raw, name: displayName(cand.raw), key: cand.key, snippet: snippet.join(' ') });
+          const ok = others.filter((o) => o.key.length >= 3 && !NOT_NAMES.has(o.key) && !/^\d/.test(o.key));
+          // "Rahul and Priya came" → both; in Indian scripts (no capitals) only the first unknown word
+          const caps = ok.filter((o) => o.cap);
+          for (const cand of (caps.length ? caps : ok.slice(0, 1))) {
+            if (!newNames.some((n) => n.key === cand.key)) newNames.push({ heard: cand.raw, name: displayName(cand.raw), key: cand.key, snippet: snippet.join(' ') });
+          }
         }
       } else {
         let work = null;
@@ -496,6 +520,7 @@
 
         if (a.acres && work === null) work = null; // per-acre work is paid by area
         if (groupAll) {
+          if (work === 0) allAbsent = true;
           if (work !== 0 && work !== null) allPresent = work;
           else if (work === null && !a.amounts.length && !a.acres) allPresent = 1;
           if (a.workId) dayWorkId = a.workId;
@@ -509,7 +534,11 @@
           if (a.workId) it.workId = a.workId;
           if (a.acres) { it.acres = a.acres; if (it.work === null) it.work = 1; }
           if (amt !== null) {
-            if (a.advance) it.advance = amt;
+            if (a.advance) {
+              it.advance = amt;
+              // "Raju 500, no sorry, 600 advance" → the 500 was this advance, not a separate payment
+              if (target !== group && it.flags.includes('amount-type-unclear')) { it.payment = null; it.flags = it.flags.filter((f) => f !== 'amount-type-unclear'); }
+            }
             else if (a.payment) { it.payment = amt; it.flags = it.flags.filter((f) => f !== 'amount-type-unclear'); }
             else if (it.advance !== null && it.payment === null) it.advance = amt;   // correction of the advance just said
             else { it.payment = amt; if (!it.flags.includes('amount-type-unclear')) it.flags.push('amount-type-unclear'); }
@@ -517,18 +546,37 @@
           }
         }
         if (target.length) lastGroup = target;
+        // "Gopal and Raju came" → offer Gopal as a new worker too (speech engines capitalise names)
+        for (const o of others) {
+          if (!o.cap || o.key.length < 3 || NOT_NAMES.has(o.key) || /^\d/.test(o.key)) continue;
+          if (newNames.some((n) => n.key === o.key)) continue;
+          newNames.push({ heard: o.raw, name: displayName(o.raw), key: o.key, snippet: snippet.join(' ') });
+        }
       }
       group = []; groupAll = false; attrs = newAttrs(); snippet = []; others = [];
     }
 
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
-      if (t.kind === 'sep') { if (attrs.any) flush(); continue; }
+      if (t.kind === 'sep') { if (attrs.any) flush(); if (!/^[a-z]+$/i.test(t.raw)) exceptNext = false; continue; }
       if (t.kind === 'name') {
         if (attrs.any || groupAll) flush();
         if (!group.some((g) => g.id === t.worker.id)) group.push(t.worker);
+        if (exceptNext) { attrs.absent = true; attrs.any = true; }
+        if (t.worker.score < 0.9 && /^[A-Z][a-z]+$/.test(t.raw) && !newNames.some((n) => n.key === t.key)) newNames.push({ heard: t.raw, name: displayName(t.raw), key: t.key, snippet: t.raw });
         snippet.push(t.raw);
         continue;
+      }
+      if (t.kind === 'except') {
+        snippet.push(t.raw);
+        // "సురేష్ తప్ప" / "लक्ष्मी को छोड़कर": the names just said were absent
+        if (group.length && !groupAll) { attrs.absent = true; attrs.any = true; attrs.present = false; flush(); }
+        else { if (attrs.any || groupAll) flush(); exceptNext = true; }
+        continue;
+      }
+      if (t.kind === 'nobody') {
+        if (attrs.any || group.length) flush();
+        groupAll = true; attrs.absent = true; attrs.any = true; snippet.push(t.raw); continue;
       }
       if (t.kind === 'all') {
         if (attrs.any || group.length) flush();
@@ -548,7 +596,7 @@
         }
         // "నహీ / kaadu / no" with no worker named yet in this clause = "no, I mean…" (a correction),
         // not "didn't come": "కాదు, రమేష్ కి 200 అడ్వాన్స్"
-        if (!group.length && !groupAll) { attrs.fix = true; continue; }
+        if (!group.length && !groupAll && !attrs.pronoun) { attrs.fix = true; continue; }
         attrs.absent = true; attrs.any = true; continue;
       }
       if (t.kind === 'fix') { attrs.fix = true; continue; }
@@ -568,7 +616,8 @@
         if (t.acreJoined) { attrs.acres = t.value; attrs.any = true; continue; }
         if (next && next.kind === 'acre') { attrs.acres = t.value + (next.plusHalf ? 0.5 : 0); attrs.any = true; i++; snippet.push(next.raw); continue; }
         // "500 kaadu" / "500 nahi" → cancelled
-        if (next && next.kind === 'neg' && !(tokens[i + 2] && ['present', 'days'].includes(tokens[i + 2].kind))) { attrs.fix = true; i++; continue; }
+        const englishNot = next && next.kind === 'neg' && next.key === norm('not') && tokens[i + 2] && tokens[i + 2].kind === 'num';
+        if (next && next.kind === 'neg' && !englishNot && !(tokens[i + 2] && ['present', 'days'].includes(tokens[i + 2].kind))) { attrs.fix = true; i++; continue; }
         if (next && next.kind === 'days') { attrs.days = t.value; attrs.any = true; i++; snippet.push(next.raw); continue; }
         if (t.value >= 10) { attrs.amounts.push(t.value); attrs.any = true; }
         continue;
@@ -577,10 +626,13 @@
         attrs[t.kind] = true; attrs.any = true;
         continue;
       }
-      if (t.kind === 'other') others.push({ raw: t.raw, key: t.key });
+      if (t.kind === 'other' && !NOT_NAMES.has(t.key)) others.push({ raw: t.raw, key: t.key, cap: /^[A-Z][a-z]+$/.test(t.raw) });
     }
     flush();
 
+    if (allAbsent && !allPresent) {
+      for (const w of nameIndex) { const it = getItem(w); if (it.work === null) it.work = 0; }
+    }
     if (allPresent) {
       for (const w of nameIndex) {
         const it = getItem(w);
