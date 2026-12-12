@@ -324,6 +324,8 @@
   // Verbs shared by many work names: "kottudu" (beating/doing), "dunnudu" (ploughing)…
   const GENERIC = new Set(['kottudu', 'kotudu', 'dunnudu', 'vesudu', 'tiyudu', 'tiyadam', 'erudu', 'chesudu', 'pani', 'kuli', 'chalana', 'karna', 'nikalna', 'wage', 'daily', 'work', 'roju', 'machine', 'mashin', 'buai', 'ghas', 'gadi'].map(norm));
 
+  const GENERIC_VERB = ['tiyudu', 'tiyadam', 'tisudu', 'tisin', 'tisar', 'kotudu', 'kotad', 'kotar', 'dunudu', 'dunad', 'vesudu', 'vesar', 'vesad', 'chesudu', 'cesudu', 'karna', 'kiya', 'chalana'].map(norm);
+
   function buildWorkIndex(works, categories) {
     const idx = [];
     const add = (kind, id, text) => {
@@ -348,7 +350,8 @@
     for (const e of workIndex) {
       let score = 0;
       if (key === e.key || (stem && stem === e.key)) score = 1;
-      else if (e.key.length >= 4 && key.length > e.key.length && key.startsWith(e.key) && key.length - e.key.length <= 3) score = 0.9; // పత్తిలో, नाटु-का (not "half" → हल)
+      else if (e.key.length >= 4 && key.length > e.key.length && key.startsWith(e.key) && key.length - e.key.length <= 3) score = 0.9;
+      else if (e.key.length >= 4 && key.startsWith(e.key) && GENERIC_VERB.some((g) => key.slice(e.key.length).startsWith(g))) score = 0.9; // కలుపుతీయుడు // పత్తిలో, नाटु-का (not "half" → हल)
       else if (e.key.length >= 5 && similarity(key, e.key) >= 0.8) score = 0.8;
       if (score && (!best || score > best.score || (score === best.score && e.kind === 'work'))) best = { kind: e.kind, id: e.id, score };
     }
@@ -455,7 +458,7 @@
 
   // ---------- 5. Walk the words ----------
   // Fillers that are never a worker's name (used when guessing a new name)
-  const NOT_NAMES = new Set(['count', 'consider', 'mark', 'make', 'put', 'treat', 'as', 'it', 'him', 'her', 'both', 'yes', 'hello', 'hi', 'note', 'record', 'add', 'save', 'write', 'sick', 'lunch', 'acre', 'acres', 'rupees', 'rupee', 'took', 'taken', 'take', 'borrowed', 'liya', 'liye', 'lie', 'lia', 'li', 'gave', 'give', 'pay', 'paid', 'please', 'also', 'worked', 'came', 'come', 'went', 'left', 'early', 'late', 'but', 'with', 'week', 'this', 'that', 'there', 'here', 'yesterday', 'tomorrow', 'today', 'yesterday', 'okay', 'ok', 'its', 'it', 'is', 'was', 'i', 'have', 'has', 'had', 'the', 'a', 'an', 'to', 'for', 'of', 'my', 'me', 'we', 'did', 'do', 'and', 'so', 'also', 'only', 'more', 'extra', 'just', 'then', 'came', 'work', 'day',
+  const NOT_NAMES = new Set(['kotaga', 'kottaga', 'kotta', 'kota', 'okame', 'okaame', 'okaru', 'okkaru', 'okadu', 'okkadu', 'ekuva', 'ekkuva', 'peru', 'pero', 'name', 'naam', 'nam', 'extra', 'new', 'naya', 'nayi', 'naye', 'ek', 'aurat', 'admi', 'manishi', 'mandi', 'log', 'vachindi', 'vacindi', 'count', 'consider', 'mark', 'make', 'put', 'treat', 'as', 'it', 'him', 'her', 'both', 'yes', 'hello', 'hi', 'note', 'record', 'add', 'save', 'write', 'sick', 'lunch', 'acre', 'acres', 'rupees', 'rupee', 'took', 'taken', 'take', 'borrowed', 'liya', 'liye', 'lie', 'lia', 'li', 'gave', 'give', 'pay', 'paid', 'please', 'also', 'worked', 'came', 'come', 'went', 'left', 'early', 'late', 'but', 'with', 'week', 'this', 'that', 'there', 'here', 'yesterday', 'tomorrow', 'today', 'yesterday', 'okay', 'ok', 'its', 'it', 'is', 'was', 'i', 'have', 'has', 'had', 'the', 'a', 'an', 'to', 'for', 'of', 'my', 'me', 'we', 'did', 'do', 'and', 'so', 'also', 'only', 'more', 'extra', 'just', 'then', 'came', 'work', 'day',
     'aaj', 'kal', 'ne', 'ko', 'ki', 'ka', 'ke', 'hai', 'tha', 'thi', 'maine', 'mene', 'main', 'ivala', 'ivvala', 'eeroju', 'ee', 'ninna', 'nenu', 'naa', 'ki', 'ku', 'gaaru', 'garu', 'inru', 'naan', 'indu', 'naanu', 'aamhi', 'mi', 'aami', 'aaj', 'ajke', 'kooli', 'kuli', 'majuri', 'wage', 'wages', 'money', 'paisa', 'paise', 'dabbulu', 'dabbu',
     'kottudu', 'dunnudu', 'vesudu', 'tiyudu', 'erudu', 'pani', 'lo', 'polam', 'chenu', 'khet', 'field', 'farm'].map(norm));
 
@@ -478,6 +481,7 @@
     let allAbsent = false;
     let lastGroup = [];
     let exceptNext = false;   // "everyone came except Lakshmi" → the names that follow were absent
+    let wordsSinceName = 0;   // unknown words after the last name: "లక్ష్మి కలప మల్లేష్" = two clauses, not a pair
 
     const getItem = (w) => {
       if (!items.has(w.id)) items.set(w.id, { workerId: w.id, name: w.name, work: null, workId: null, acres: 0, advance: null, payment: null, flags: [], heard: [] });
@@ -560,7 +564,8 @@
       const t = tokens[i];
       if (t.kind === 'sep') { if (attrs.any) flush(); if (!/^[a-z]+$/i.test(t.raw)) exceptNext = false; continue; }
       if (t.kind === 'name') {
-        if (attrs.any || groupAll) flush();
+        if (attrs.any || groupAll || (group.length && wordsSinceName > 0)) flush();
+        wordsSinceName = 0;
         if (!group.some((g) => g.id === t.worker.id)) group.push(t.worker);
         if (exceptNext) { attrs.absent = true; attrs.any = true; }
         if (t.worker.score < 0.9 && /^[A-Z][a-z]+$/.test(t.raw) && !newNames.some((n) => n.key === t.key)) newNames.push({ heard: t.raw, name: displayName(t.raw), key: t.key, snippet: t.raw });
@@ -626,6 +631,7 @@
         attrs[t.kind] = true; attrs.any = true;
         continue;
       }
+      if (t.kind === 'other' && !NOT_NAMES.has(t.key) && group.length) wordsSinceName++;
       if (t.kind === 'other' && !NOT_NAMES.has(t.key)) others.push({ raw: t.raw, key: t.key, cap: /^[A-Z][a-z]+$/.test(t.raw) });
     }
     flush();

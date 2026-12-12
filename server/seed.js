@@ -19,7 +19,7 @@ function seed(store) {
   const mallesh = add({ name: 'Mallesh', aliases: ['మల్లేష్', 'मल्लेश'], lang: 'te', wage: 1000, workId: 'k_guntuka' });
   const ramesh = add({ name: 'Ramesh', aliases: ['रमेश', 'రమేష్'], lang: 'hi', wage: 500, workId: 'k_naatu' });
   const suresh = add({ name: 'Suresh', aliases: ['सुरेश', 'సురేష్'], lang: 'hi', wage: 500, workId: 'k_naatu' });
-  const murugan = add({ name: 'Murugan', aliases: ['முருகன்', 'మురుగన్'], lang: 'ta', wage: 600, workId: 'k_mandhu' });
+  const murugan = add({ name: 'Murugan', aliases: ['முருகன்', 'మురుగన్', 'मुरुगन'], lang: 'ta', wage: 600, workId: 'k_mandhu' });
 
   const days = [
     { ago: 3, transcript: 'ఈ రోజు పత్తిలో అందరూ వచ్చారు. మల్లేష్ 2 ఎకరాలు గుంటుక కొట్టుడు. రమేష్ కి 500 అడ్వాన్స్ ఇచ్చాను',

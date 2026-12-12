@@ -324,3 +324,16 @@ test('"two point five" said in words', () => {
     assert.ok(r.all && r.all.full);
   });
 }
+
+test('phone speech without commas: a name after an unknown word starts a new clause', () => {
+  const { defaultWorks } = require('../server/store.js');
+  const { works, categories } = defaultWorks();
+  const WW = W.concat([{ id: 'x', name: 'Mallesh', aliases: [] }]);
+  for (const t of ['ఈ రోజు పత్తిలో అందరూ వచ్చారు లక్ష్మి కలుపుతీయుడు మల్లేష్ 3 ఎకరాలు గుంటుక కొట్టుడు రమేష్ కి 500 అడ్వాన్స్ ఇచ్చాను',
+    'ఈరోజు పత్తిలో అందరూ వచ్చారు లక్ష్మీ కలప తీయుడు మల్లేష్ 3 ఎకరాలు గుంటుక కొట్టుడు రమేష్కి 500 అడ్వాన్స్ ఇచ్చాను']) {
+    const r = P.parse(t, WW, { works, categories });
+    const l = r.items.find((i) => i.workerId === 'l'), m = r.items.find((i) => i.workerId === 'x');
+    assert.strictEqual(l.acres, 0, t); assert.strictEqual(m.acres, 3, t);
+  }
+  assert.deepStrictEqual(P.parse('ఈరోజు గడ్డి కలుపుకి అందరూ వచ్చారు, కొత్తగా సరోజ వచ్చింది', WW, { works, categories }).newNames.map((n) => n.name), ['Saroja']);
+});
