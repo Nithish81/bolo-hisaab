@@ -789,8 +789,8 @@
           <div class="newname" data-k="${k}">
             <div>👤 ${esc(T('new_name'))} <strong>${esc(n.name)}</strong>${n.heard !== n.name ? ` <span class="muted">(${esc(n.heard)})</span>` : ''}</div>
             <form class="row gap wrap" data-newname="${k}">
-              <select name="lang" title="${esc(T('f_lang'))}">${langOptions('hi', false)}</select>
-              <input name="wage" type="number" min="0" step="10" value="600" title="${esc(T('f_wage'))}" style="width:90px">
+              <select name="lang" title="${esc(T('f_lang'))}">${langOptions(newWorkerLang(), false)}</select>
+              <input name="wage" type="number" min="0" step="10" value="${newWorkerWage()}" title="${esc(T('f_wage'))}" style="width:90px">
               <input name="name" value="${esc(n.name)}" title="${esc(T('f_name'))}" style="width:120px">
               <button class="btn small primary">${esc(T('add_name', UI.uiLang(lang()) === 'en' ? n.name : (n.heard || n.name)))}</button>
             </form>
@@ -922,7 +922,29 @@
     document.getElementById('confirm').onclick = confirmDay;
   }
 
+  // A new person is added in the owner's own language (changeable in the form)
+  const WORKER_LANGS = ['te', 'hi', 'ta', 'kn', 'mr', 'bn', 'en'];
+  function newWorkerLang() { const l = String(lang()).slice(0, 2); return WORKER_LANGS.includes(l) ? l : 'te'; }
+  function newWorkerWage() {
+    // the per-day rate most of today's workers are on, else 500
+    const counts = {};
+    for (const it of (draft && draft.items) || []) { const k = workById(it.workId); if (k && k.unit !== 'acre' && it.work) counts[k.rate] = (counts[k.rate] || 0) + 1; }
+    const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    return best ? Number(best[0]) : 500;
+  }
+
   async function confirmDay() {
+    // "కొత్తగా సరోజ వచ్చింది" but Saroja not added yet → ask before saving the day without her
+    if (draft && draft.newNames && draft.newNames.length) {
+      const en = UI.uiLang(lang()) === 'en';
+      const names = draft.newNames.map((n) => (en ? n.name : (n.heard || n.name))).join(', ');
+      const saveAnyway = await Shell.dialog({ text: T('new_not_added', names), yes: T('save_without'), no: T('add_name', names), preferNo: true });
+      if (!saveAnyway) {
+        const f = document.querySelector('[data-newname]');
+        if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); const b = f.querySelector('button.primary'); if (b) setTimeout(() => b.focus(), 300); }
+        return;
+      }
+    }
     const btn = document.getElementById('confirm');
     btn.disabled = true; btn.textContent = T('saving');
     stopSpeaking();

@@ -135,8 +135,8 @@
         <div class="dlg-icon">${opts.danger ? '⚠️' : '❓'}</div>
         <p id="dlgT" class="dlg-text">${esc(opts.text)}</p>
         <div class="dlg-acts">
-          <button class="btn big ghost" type="button" data-a="no">${esc(opts.no || T('keep'))}</button>
-          <button class="btn big ${opts.danger ? 'danger-fill' : 'primary'}" type="button" data-a="yes">${esc(opts.yes)}</button>
+          <button class="btn big ${opts.preferNo ? 'primary' : 'ghost'}" type="button" data-a="no">${esc(opts.no || T('keep'))}</button>
+          <button class="btn big ${opts.preferNo ? 'ghost' : (opts.danger ? 'danger-fill' : 'primary')}" type="button" data-a="yes">${esc(opts.yes)}</button>
         </div></div>`;
       document.body.appendChild(wrap);
       buzz(25);

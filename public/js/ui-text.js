@@ -174,6 +174,8 @@
     check_title: ['Check', 'సరిచూడండి', 'जाँचिए'],
     tap_change: ['Tap anything to change it', 'ఏదైనా మార్చాలంటే నొక్కండి', 'कुछ भी बदलने के लिए दबाइए'],
     new_name: ['New name heard:', 'కొత్త పేరు వినిపించింది:', 'नया नाम सुना:'],
+    new_not_added: ['{0} has not been added yet. If you save now, they will not be in today’s account.', '{0} ఇంకా చేర్చలేదు. ఇప్పుడు సేవ్ చేస్తే ఈ రోజు లెక్కలో ఉండరు.', '{0} अभी जोड़े नहीं गए। अभी सेव करेंगे तो आज के हिसाब में नहीं होंगे।'],
+    save_without: ['Save without them', 'లేకుండా సేవ్ చేయి', 'उनके बिना सेव करें'],
     rb_new: ['New person: {0}, not added yet. Tap Add {0} to add them.', 'కొత్త వ్యక్తి {0}, ఇంకా చేర్చలేదు. చేర్చడానికి చేర్చు బటన్ నొక్కండి.', 'नया व्यक्ति {0}, अभी जोड़ा नहीं। जोड़ने के लिए जोड़ें बटन दबाइए।'],
     add_name: ['＋ Add {0}', '＋ {0} ని చేర్చు', '＋ {0} को जोड़ें'],
     no_match: ['Could not match a worker in:', 'ఈ మాటల్లో కూలీ దొరకలేదు:', 'इसमें कोई मज़दूर नहीं मिला:'],
