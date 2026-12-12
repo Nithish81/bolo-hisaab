@@ -33,23 +33,50 @@ function defaultWorks() {
 }
 
 class Store {
-  constructor(file) {
+  constructor(file, opts) {
     this.file = file;
     this.data = null;
     this.writing = Promise.resolve();
+    opts = opts || {};
+    this.ledgerId = opts.ledgerId || 'main';
+    this.tokenPrefix = opts.tokenPrefix || '';   // demo ledgers: receipt links carry the ledger id
+    this.remote = opts.remote || null;           // async (ledgerId, jsonText) => void (Neon)
+    this.remoteTimer = null;
   }
 
   load() {
     try {
-      this.data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      return this.loadText(fs.readFileSync(this.file, 'utf8'));
+    } catch (e) {
+      this.data = EMPTY();
+      return false; // fresh database
+    }
+  }
+
+  loadText(text) {
+    try {
+      this.data = JSON.parse(text);
       const base = EMPTY();
       for (const k of Object.keys(base)) if (this.data[k] === undefined) this.data[k] = base[k];
       this.data.version = base.version;
       return true;
     } catch (e) {
       this.data = EMPTY();
-      return false; // fresh database
+      return false;
     }
+  }
+
+  // Permanent copy (Neon): the latest state is sent shortly after each save, never blocking the app
+  pushRemote() {
+    if (!this.remote) return;
+    clearTimeout(this.remoteTimer);
+    this.remoteTimer = setTimeout(() => {
+      const doc = JSON.stringify(this.data);
+      this.remote(this.ledgerId, doc).catch((e) => {
+        console.error('permanent save failed, retrying in 5 s:', e.message);
+        this.remoteTimer = setTimeout(() => this.pushRemote(), 5000);
+      });
+    }, 300);
   }
 
   save() {
@@ -62,6 +89,7 @@ class Store {
         fs.rename(tmp, this.file, (err2) => { if (err2) console.error('rename failed', err2); resolve(); });
       });
     }));
+    this.pushRemote();
     return this.writing;
   }
 
@@ -239,7 +267,7 @@ class Store {
   _receipt(worker, date, entries, now) {
     const bal = this.balance(worker.id);
     const r = {
-      id: Store.token(),
+      id: this.tokenPrefix + Store.token(),
       workerId: worker.id,
       date,
       entryIds: entries.map((e) => e.id),

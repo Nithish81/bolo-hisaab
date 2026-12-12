@@ -160,3 +160,25 @@ test('installable app files are served', async () => {
     assert.strictEqual(r.status, 200, f);
   }
 });
+
+test('a ?try phone gets its own demo ledger; receipts find their ledger from the link', async () => {
+  const id = 'd0123456789';
+  const H = { 'content-type': 'application/json', 'x-ledger': id };
+  const callL = async (method, url, body) => {
+    const res = await fetch(base() + url, { method, headers: H, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const demo = await callL('GET', '/api/state');
+  assert.ok(demo.body.workers.length >= 5, 'demo ledger is seeded');
+  const w = await callL('POST', '/api/workers', { name: 'Zorawar', lang: 'hi', wage: 600 });
+  assert.strictEqual(w.status, 200);
+  const main = await call('GET', '/api/state');
+  assert.ok(!main.body.workers.some((x) => x.name === 'Zorawar'), 'main ledger untouched');
+  const day = await callL('POST', '/api/days', { date: '2026-12-12', transcript: 'Zorawar came', items: [{ workerId: w.body.id, work: 1 }] });
+  const token = day.body.receipts[0].id;
+  assert.ok(token.startsWith(id + '.'));
+  const r = await call('GET', '/api/receipts/' + encodeURIComponent(token));   // no header: opened by the worker
+  assert.strictEqual(r.status, 200);
+  const h = await call('GET', '/api/health');
+  assert.strictEqual(h.body.storage, 'file');
+});

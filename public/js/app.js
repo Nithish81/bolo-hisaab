@@ -78,10 +78,27 @@
     return s;
   }
 
+  // A phone opened with ?try (the QR code) gets its own demo ledger, kept in this browser
+  const LEDGER = (() => {
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.has('try')) {
+        if (!localStorage.getItem('bh_ledger')) {
+          const id = 'd' + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join('');
+          localStorage.setItem('bh_ledger', id);
+        }
+        history.replaceState(null, '', location.pathname + location.hash);
+      }
+      return localStorage.getItem('bh_ledger') || '';
+    } catch (e) { return ''; }
+  })();
+
   async function api(method, url, body) {
     let res;
     try {
-      res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+      const headers = body ? { 'content-type': 'application/json' } : {};
+      if (LEDGER) headers['x-ledger'] = LEDGER;
+      res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
     } catch (e) {
       Shell.setOffline(true);
       throw Object.assign(new Error(T('offline_msg')), { code: 'offline' });
@@ -467,6 +484,13 @@
     kn: 'ಎಲ್ಲರೂ ಬಂದರು, ಲಕ್ಷ್ಮಿ ಅರ್ಧ ದಿನ, ರಮೇಶ್ 500 ಅಡ್ವಾನ್ಸ್',
   };
 
+  // Short sentences a first-time user (or a mentor) can say — or tap to see what happens
+  const TRY = {
+    en: ['Raju and Lakshmi came today', 'Everyone came except Suresh', 'Ramesh half day, 300 advance'],
+    te: ['రాజు, లక్ష్మి ఈరోజు వచ్చారు', 'సురేష్ తప్ప అందరూ వచ్చారు', 'రమేష్ సగం రోజు, 300 అడ్వాన్స్'],
+    hi: ['राजू और लक्ष्मी आज आए', 'सुरेश को छोड़कर सब आए', 'रमेश आधा दिन, 300 एडवांस'],
+  };
+
   let transcript = '';     // what was heard / typed, kept across re-renders
   let typing = false;      // keyboard mode
   let animateEntries = false;
@@ -508,6 +532,7 @@
           <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
           <div id="micHint" class="mic-hint">${esc(micOk ? T('mic_hint') : T('mic_hint_nomic'))}</div>
         </div>
+        ${!transcript && !draft && !lastSaved && !typing ? `<div class="try-say"><span class="try-label">${esc(T('try_saying'))}</span>${(TRY[l] || TRY.en).map((t, k) => `<button class="try-chip no-speak" data-try="${k}">“${esc(t)}”</button>`).join('')}</div>` : ''}
 
         <div id="bubble" class="bubble ${transcript || typing ? '' : 'empty'} ${typing ? 'editing' : ''}">
           <textarea id="transcript" rows="2" ${typing ? '' : 'readonly'} placeholder="${esc(typing ? T('type_here') + (EXAMPLES[l] || EXAMPLES.en) : T('bubble_empty'))}">${esc(transcript)}</textarea>
@@ -588,6 +613,9 @@
       if (ok) { setListening(true); $hint.textContent = T('listening'); }
     };
 
+    document.querySelectorAll('[data-try]').forEach((b) => {
+      b.onclick = () => { typing = false; transcript = (TRY[$lang.value] || TRY.en)[Number(b.dataset.try)]; understand(); };
+    });
     document.getElementById('example').onclick = () => {
       typing = false; transcript = EXAMPLES[$lang.value] || EXAMPLES.te; $t.value = transcript; understand();
     };
@@ -2071,6 +2099,12 @@
         </form>
       </section>
       ${Shell.settingsCard()}
+      <section class="card try-card">
+        <h2>${esc(T('try_title'))}</h2>
+        ${LEDGER ? `<p class="notice">${esc(T('try_on_demo'))}</p><button class="btn small ghost" id="leaveDemo">${esc(T('try_leave'))}</button>` : `
+        <p class="muted">${esc(T('try_text'))}</p>
+        <div class="try-qr"><img src="/icons/try-qr.png" width="220" height="220" alt="QR code: bolo-hisaab.onrender.com/?try"><code>bolo-hisaab.onrender.com/?try</code></div>`}
+      </section>
       <section class="card">
         <h2>${esc(T('services'))}</h2>
         <p class="muted">${esc(T('services_sub'))}</p>
@@ -2094,6 +2128,8 @@
     Shell.wireSettings($app);
     const f = document.getElementById('settings');
     document.getElementById('setLang').onchange = (ev) => setLanguage(ev.target.value);
+    const $leave = document.getElementById('leaveDemo');
+    if ($leave) $leave.onclick = () => { try { localStorage.removeItem('bh_ledger'); } catch (e) { /* ignore */ } location.href = '/'; };
     f.onsubmit = async (ev) => {
       ev.preventDefault();
       await api('PUT', '/api/settings', { employerName: f.employerName.value, employerLang: f.employerLang.value });

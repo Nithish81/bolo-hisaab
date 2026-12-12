@@ -15,8 +15,51 @@ const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, '..', 'data', 'd
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const DEMO_SEED = (process.env.DEMO_SEED || 'true') !== 'false';
 
-const store = new Store(DATA_FILE);
-if (!store.load() && DEMO_SEED) { seed(store); store.save(); console.log('Fresh start: loaded demo workers'); }
+// ---------- ledgers ----------
+// 'main' = the owner's own ledger. A phone that opens the app with ?try gets its own demo
+// ledger (id d + 10 hex), so visitors never mix their data with each other or with the owner.
+// Requests say which ledger with the x-ledger header; worker receipt links carry it in the token.
+const db = require('./db');
+const { AsyncLocalStorage } = require('async_hooks');
+const DATA_DIR = path.dirname(DATA_FILE);
+const DEMO_ID = /^d[0-9a-f]{10}$/;
+const MAX_DEMOS = 300;
+const ledgers = new Map();
+const remote = db.enabled() ? (id, doc) => db.saveLedger(id, doc) : null;
+
+const mainStore = new Store(DATA_FILE, { ledgerId: 'main', remote });
+if (!mainStore.load() && DEMO_SEED) { seed(mainStore); mainStore.save(); console.log('Fresh start: loaded demo workers'); }
+ledgers.set('main', mainStore);
+
+const loading = new Map();
+async function getLedger(id) {
+  if (!id || id === 'main' || !DEMO_ID.test(id)) return mainStore;
+  if (ledgers.has(id)) return ledgers.get(id);
+  if (loading.has(id)) return loading.get(id);
+  const p = (async () => {
+    const st = new Store(path.join(DATA_DIR, 'demo-' + id + '.json'), { ledgerId: id, tokenPrefix: id + '.', remote });
+    let ok = false;
+    if (db.enabled()) { try { const doc = await db.loadLedger(id); if (doc) ok = st.loadText(doc); } catch (e) { console.error('Neon load failed:', e.message); } }
+    if (!ok) ok = st.load();
+    if (!ok) { seed(st); await st.save(); }
+    if (ledgers.size > MAX_DEMOS) { const oldest = Array.from(ledgers.keys()).find((k) => k !== 'main'); ledgers.delete(oldest); }
+    ledgers.set(id, st);
+    return st;
+  })();
+  loading.set(id, p);
+  try { return await p; } finally { loading.delete(id); }
+}
+function ledgerIdFor(req, url) {
+  const m = url.pathname.match(/^\/api\/receipts\/([^/]+)/);
+  if (m) { const pre = decodeURIComponent(m[1]).split('.')[0]; return DEMO_ID.test(pre) ? pre : 'main'; }
+  return String(req.headers['x-ledger'] || 'main');
+}
+const als = new AsyncLocalStorage();
+// `store` always means the ledger of the request being handled
+const store = new Proxy({}, {
+  get(_, k) { const s = als.getStore() || mainStore; const v = s[k]; return typeof v === 'function' ? v.bind(s) : v; },
+  set(_, k, v) { (als.getStore() || mainStore)[k] = v; return true; },
+});
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -56,7 +99,7 @@ const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
 
 // ---------- API ----------
-route('GET', '/api/health', () => ({ ok: true }));
+route('GET', '/api/health', () => ({ ok: true, storage: db.enabled() ? 'neon' : 'file', ledger: store.ledgerId }));
 
 route('GET', '/api/state', () => ({
   settings: store.data.settings,
@@ -261,7 +304,8 @@ const server = http.createServer(async (req, res) => {
     const params = {};
     r.keys.forEach((k, i) => { params[k] = decodeURIComponent(m[i + 1]); });
     try {
-      const out = await r.handler(req, params, res);
+      const st = await getLedger(ledgerIdFor(req, url));
+      const out = await als.run(st, () => r.handler(req, params, res));
       if (out !== undefined) send(res, 200, out);
     } catch (e) {
       if (e.code === 'KEY_NOT_SET') return send(res, 501, { error: e.message, code: 'KEY_NOT_SET' });
@@ -274,11 +318,26 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, { error: 'not found' });
 });
 
-server.listen(PORT, '0.0.0.0', () => {
+async function start() {
+  if (db.enabled()) {
+    try {
+      await db.init();
+      const doc = await db.loadLedger('main');
+      if (doc) { mainStore.loadText(doc); await mainStore.save(); console.log('  storage: Neon (loaded main ledger)'); }
+      else { await db.saveLedger('main', JSON.stringify(mainStore.data)); console.log('  storage: Neon (first copy of main ledger saved)'); }
+    } catch (e) {
+      console.error('  storage: Neon unreachable, using the local file only —', e.message);
+    }
+  }
+  server.listen(PORT, '0.0.0.0', onListen);
+}
+function onListen() {
   const st = ai.status();
   console.log(`Bolo Hisaab running on http://localhost:${PORT}`);
   console.log(`  parser: ${st.llm.message}`);
   console.log(`  voice:  ${st.tts.message}`);
-});
+  console.log(`  storage: ${db.enabled() ? 'Neon + local file' : 'local file'}`);
+}
+start();
 
 module.exports = server;

@@ -5,7 +5,7 @@
  *    marked with "x-offline: 1" so the app can say it is showing saved data.
  *  - Saving (POST/PUT): always network. With no internet the app shows a clear message.
  */
-const CACHE = 'bh-v1';
+const CACHE = 'bh-v2';
 const SHELL = [
   '/', '/index.html', '/offline.html', '/css/style.css', '/manifest.webmanifest', '/icon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png',
