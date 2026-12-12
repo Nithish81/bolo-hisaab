@@ -458,9 +458,11 @@
 
   // ---------- 5. Walk the words ----------
   // Fillers that are never a worker's name (used when guessing a new name)
-  const NOT_NAMES = new Set(['kotaga', 'kottaga', 'kotta', 'kota', 'okame', 'okaame', 'okaru', 'okkaru', 'okadu', 'okkadu', 'ekuva', 'ekkuva', 'peru', 'pero', 'name', 'naam', 'nam', 'extra', 'new', 'naya', 'nayi', 'naye', 'ek', 'aurat', 'admi', 'manishi', 'mandi', 'log', 'vachindi', 'vacindi', 'count', 'consider', 'mark', 'make', 'put', 'treat', 'as', 'it', 'him', 'her', 'both', 'yes', 'hello', 'hi', 'note', 'record', 'add', 'save', 'write', 'sick', 'lunch', 'acre', 'acres', 'rupees', 'rupee', 'took', 'taken', 'take', 'borrowed', 'liya', 'liye', 'lie', 'lia', 'li', 'gave', 'give', 'pay', 'paid', 'please', 'also', 'worked', 'came', 'come', 'went', 'left', 'early', 'late', 'but', 'with', 'week', 'this', 'that', 'there', 'here', 'yesterday', 'tomorrow', 'today', 'yesterday', 'okay', 'ok', 'its', 'it', 'is', 'was', 'i', 'have', 'has', 'had', 'the', 'a', 'an', 'to', 'for', 'of', 'my', 'me', 'we', 'did', 'do', 'and', 'so', 'also', 'only', 'more', 'extra', 'just', 'then', 'came', 'work', 'day',
+  const NOT_NAMES = new Set(['tiyadam', 'tisindi', 'tisadu', 'tisaru', 'kotadu', 'kotaru', 'kotindi', 'dunadu', 'dunaru', 'vesaru', 'vesindi', 'chesaru', 'chesadu', 'chesindi', 'kiya', 'kia', 'kuda', 'kooda', 'bhi', 'kotaga', 'kottaga', 'kotta', 'kota', 'okame', 'okaame', 'okaru', 'okkaru', 'okadu', 'okkadu', 'ekuva', 'ekkuva', 'peru', 'pero', 'name', 'naam', 'nam', 'extra', 'new', 'naya', 'nayi', 'naye', 'ek', 'aurat', 'admi', 'manishi', 'mandi', 'log', 'vachindi', 'vacindi', 'count', 'consider', 'mark', 'make', 'put', 'treat', 'as', 'it', 'him', 'her', 'both', 'yes', 'hello', 'hi', 'note', 'record', 'add', 'save', 'write', 'sick', 'lunch', 'acre', 'acres', 'rupees', 'rupee', 'took', 'taken', 'take', 'borrowed', 'liya', 'liye', 'lie', 'lia', 'li', 'gave', 'give', 'pay', 'paid', 'please', 'also', 'worked', 'came', 'come', 'went', 'left', 'early', 'late', 'but', 'with', 'week', 'this', 'that', 'there', 'here', 'yesterday', 'tomorrow', 'today', 'yesterday', 'okay', 'ok', 'its', 'it', 'is', 'was', 'i', 'have', 'has', 'had', 'the', 'a', 'an', 'to', 'for', 'of', 'my', 'me', 'we', 'did', 'do', 'and', 'so', 'also', 'only', 'more', 'extra', 'just', 'then', 'came', 'work', 'day',
     'aaj', 'kal', 'ne', 'ko', 'ki', 'ka', 'ke', 'hai', 'tha', 'thi', 'maine', 'mene', 'main', 'ivala', 'ivvala', 'eeroju', 'ee', 'ninna', 'nenu', 'naa', 'ki', 'ku', 'gaaru', 'garu', 'inru', 'naan', 'indu', 'naanu', 'aamhi', 'mi', 'aami', 'aaj', 'ajke', 'kooli', 'kuli', 'majuri', 'wage', 'wages', 'money', 'paisa', 'paise', 'dabbulu', 'dabbu',
     'kottudu', 'dunnudu', 'vesudu', 'tiyudu', 'erudu', 'pani', 'lo', 'polam', 'chenu', 'khet', 'field', 'farm'].map(norm));
+
+  const NEW_MARKERS = new Set(['kotaga', 'kottaga', 'kotta', 'kota', 'peru', 'new', 'naya', 'nayi', 'naye', 'extra', 'name', 'naam', 'nam'].map(norm));
 
   function displayName(raw) {
     const lat = transliterateWord(raw).replace(/aa/g, 'a').replace(/ii/g, 'i').replace(/uu/g, 'u').replace(/[^a-z]/gi, '');
@@ -632,7 +634,14 @@
         continue;
       }
       if (t.kind === 'other' && !NOT_NAMES.has(t.key) && group.length) wordsSinceName++;
-      if (t.kind === 'other' && !NOT_NAMES.has(t.key)) others.push({ raw: t.raw, key: t.key, cap: /^[A-Z][a-z]+$/.test(t.raw) });
+      if (t.kind === 'other' && !NOT_NAMES.has(t.key)) {
+        // In Indian scripts there are no capitals: an unknown word looks like a person when it sits next to
+        // after "new / కొత్తగా / పేరు", or right before "came / వచ్చింది"
+        let j = i + 1; while (tokens[j] && tokens[j].kind === 'other' && NOT_NAMES.has(tokens[j].key)) j++;
+        const prev = tokens[i - 1];
+        const likely = (prev && prev.key && NEW_MARKERS.has(prev.key)) || (tokens[j] && tokens[j].kind === 'present');
+        others.push({ raw: t.raw, key: t.key, cap: /^[A-Z][a-z]+$/.test(t.raw) || (likely && !/^[a-z]+$/i.test(t.raw)) });
+      }
     }
     flush();
 

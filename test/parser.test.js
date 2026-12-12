@@ -337,3 +337,12 @@ test('phone speech without commas: a name after an unknown word starts a new cla
   }
   assert.deepStrictEqual(P.parse('ఈరోజు గడ్డి కలుపుకి అందరూ వచ్చారు, కొత్తగా సరోజ వచ్చింది', WW, { works, categories }).newNames.map((n) => n.name), ['Saroja']);
 });
+
+test('a new Telugu name is offered without commas too', () => {
+  const { defaultWorks } = require('../server/store.js');
+  const { works, categories } = defaultWorks();
+  for (const t of ['ఈరోజు గడ్డి కలుపుకి అందరూ వచ్చారు కొత్తగా సరోజ వచ్చింది', 'ఈ రోజు గడ్డి కలుపుకు అందరు వచ్చారు కొత్తగా సరోజ కూడా వచ్చింది', 'రాజు లక్ష్మి సరోజ వచ్చారు']) {
+    assert.ok(P.parse(t, W, { works, categories }).newNames.some((n) => n.name.startsWith('Saroj')), t);
+  }
+  assert.strictEqual(P.parse('లక్ష్మీ కలప తీయుడు', W, { works, categories }).newNames.length, 0);
+});
