@@ -451,8 +451,9 @@
     if (tabNow >= 0) prevTab = tabNow;
     $app.style.transform = ''; $app.style.transition = '';
     if (quiet !== true) {
+      // Jump to the top first, then run one light animation on the whole screen
+      if (dir !== 'page-in') window.scrollTo({ top: 0, behavior: 'instant' });
       $app.classList.remove('page-in', 'slide-l', 'slide-r'); void $app.offsetWidth; $app.classList.add(dir);
-      if (dir !== 'page-in') window.scrollTo(0, 0);
     }
     try {
       if (page === 'r') return renderReceipt(arg);

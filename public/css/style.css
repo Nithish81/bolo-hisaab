@@ -801,4 +801,12 @@ html.scrolled .today-head.sticky-head { background: var(--bg); }
   .day-bar-cell input[type=date] { font-size: .98rem; letter-spacing: -.2px; padding: 8px 0; }
   .day-bar-cell input[type=date]::-webkit-calendar-picker-indicator { margin-left: 2px; padding: 0; }
 }
-#app.slide-l, #app.slide-r, #app.page-in > * { will-change: transform, opacity; }
+
+
+/* 13 Dec: smooth tab switches on mid-range phones. Only the screen moves; nothing inside it animates at the same time. */
+#app.slide-l .stagger, #app.slide-r .stagger, #app.slide-l .card-in, #app.slide-r .card-in,
+#app.slide-l .pop, #app.slide-r .pop, #app.slide-l > *, #app.slide-r > * { animation: none !important; }
+@keyframes bh-slide-l { from { opacity: 0; transform: translate3d(14px,0,0); } to { opacity: 1; transform: none; } }
+@keyframes bh-slide-r { from { opacity: 0; transform: translate3d(-14px,0,0); } to { opacity: 1; transform: none; } }
+#app.slide-l, #app.slide-r { animation-duration: .2s !important; animation-timing-function: cubic-bezier(.2,.7,.2,1) !important; }
+.tabs a.active i { animation-duration: .25s; }
