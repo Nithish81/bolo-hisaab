@@ -810,3 +810,23 @@ html.scrolled .today-head.sticky-head { background: var(--bg); }
 @keyframes bh-slide-r { from { opacity: 0; transform: translate3d(-14px,0,0); } to { opacity: 1; transform: none; } }
 #app.slide-l, #app.slide-r { animation-duration: .2s !important; animation-timing-function: cubic-bezier(.2,.7,.2,1) !important; }
 .tabs a.active i { animation-duration: .25s; }
+
+/* 13 Dec: nothing cut off on small phones */
+.talk-pair { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); flex-wrap: nowrap; gap: 8px; }
+.talk-pair .chip-input { min-width: 0; justify-content: center; gap: 4px; padding-left: 10px; padding-right: 8px; }
+.talk-pair .chip-input select { min-width: 0; max-width: 100%; }
+.talk-type { flex-wrap: wrap; }
+.talk-type input { flex: 1 1 0; min-width: 0; }
+.talk-type .send-btn { flex: none; min-width: 48px; padding-left: 14px; padding-right: 14px; }
+.link-btn { flex-basis: 100%; background: none; border: 0; color: var(--muted); font: inherit; font-size: .9rem; padding: 6px; cursor: pointer; text-align: center; }
+.link-btn:hover { color: var(--ink); text-decoration: underline; }
+.pay-voice { flex-wrap: wrap; }
+.pay-voice .grow { flex: 1 1 0; min-width: 0; }
+.pay-voice .pay-type { flex-basis: 100%; margin-top: 2px; }
+.btn { white-space: normal; text-align: center; }
+.pay-voice .pay-type { flex: 1 1 100%; min-width: 0; max-width: 100%; display: flex; }
+.pay-voice .pay-type input { min-width: 0; width: 100%; }
+.talk-pair { gap: 6px; }
+.talk-pair .chip-input { padding-left: 8px; padding-right: 4px; gap: 2px; }
+.talk-pair .chip-input select { font-size: .95rem; padding-left: 2px; padding-right: 22px; background-position: right 4px center; text-overflow: clip; }
+.talk-pair .swap { padding: 6px 9px; }

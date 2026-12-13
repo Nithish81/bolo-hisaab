@@ -1171,9 +1171,9 @@
 
       <section class="card talk-card">
         <div class="talk-pair">
-          <label class="chip-input">🙋 ${esc(T('me'))} <select id="tMe">${opt(talk.me)}</select></label>
-          <button class="icon-pill swap" id="tSwap" title="${esc(T('swap'))}">⇄</button>
-          <label class="chip-input">👷 ${esc(T('them'))} <select id="tThem">${opt(talk.them)}</select></label>
+          <label class="chip-input" title="${esc(T('me'))}">🙋 <select id="tMe" class="no-speak" aria-label="${esc(T('me'))}">${opt(talk.me)}</select></label>
+          <button class="icon-pill swap" id="tSwap" title="${esc(T('swap'))}" aria-label="${esc(T('swap'))}">⇄</button>
+          <label class="chip-input" title="${esc(T('them'))}">👷 <select id="tThem" class="no-speak" aria-label="${esc(T('them'))}">${opt(talk.them)}</select></label>
         </div>
         <div class="talk-mics">
           ${['me', 'them'].map((side) => {
@@ -1190,9 +1190,9 @@
         <div id="talkInterim" class="interim center"></div>
         <div id="chat" class="chat"></div>
         <form id="talkType" class="row gap talk-type">
-          <input name="msg" placeholder="${esc(T('type_msg'))}" autocomplete="off">
-          <button class="btn small primary" title="➤">➤</button>
-          <button type="button" class="btn small ghost" id="tClear">${esc(T('clear_chat'))}</button>
+          <input name="msg" class="no-speak" placeholder="${esc(T('type_msg'))}" autocomplete="off">
+          <button class="btn small primary send-btn" aria-label="➤">➤</button>
+          <button type="button" class="link-btn" id="tClear">🧹 ${esc(T('clear_chat'))}</button>
         </form>
       </section>
 
@@ -1652,8 +1652,8 @@
             <strong>${esc(T('pay_say'))}</strong>
             <div class="tiny muted">${esc(T('pay_eg'))}</div>
             <div id="payHeard" class="interim"></div>
-            <form id="payType" class="pay-type"><input name="t" class="no-speak" placeholder="${esc(T('pay_type'))}" autocomplete="off"><button id="payTypeGo" class="btn small" aria-label="${esc(T('understand'))}">→</button></form>
           </div>
+          <form id="payType" class="pay-type"><input name="t" class="no-speak" placeholder="${esc(T('pay_type'))}" autocomplete="off"><button id="payTypeGo" class="btn small" aria-label="${esc(T('understand'))}">→</button></form>
         </div>
       </section>
 
