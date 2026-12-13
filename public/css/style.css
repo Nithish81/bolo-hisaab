@@ -830,3 +830,6 @@ html.scrolled .today-head.sticky-head { background: var(--bg); }
 .talk-pair .chip-input { padding-left: 8px; padding-right: 4px; gap: 2px; }
 .talk-pair .chip-input select { font-size: .95rem; padding-left: 2px; padding-right: 22px; background-position: right 4px center; text-overflow: clip; }
 .talk-pair .swap { padding: 6px 9px; }
+
+.talk-type .clear-row { flex-basis: 100%; display: flex; justify-content: center; margin-top: 4px; }
+.talk-type .clear-row .btn { white-space: nowrap; }

@@ -1192,7 +1192,7 @@
         <form id="talkType" class="row gap talk-type">
           <input name="msg" class="no-speak" placeholder="${esc(T('type_msg'))}" autocomplete="off">
           <button class="btn small primary send-btn" aria-label="➤">➤</button>
-          <button type="button" class="link-btn" id="tClear">🧹 ${esc(T('clear_chat'))}</button>
+          <div class="clear-row"><button type="button" class="btn small ghost" id="tClear">🧹 ${esc(T('clear_chat'))}</button></div>
         </form>
       </section>
 
