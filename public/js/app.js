@@ -29,7 +29,11 @@
   const receiptUrl = (token) => location.origin + '/#/r/' + token;
   const langLabel = (code) => (I18N.LANGS[code] || I18N.SPEECH_ONLY[code] || { label: code }).label;
   const lang = () => (state && state.settings.employerLang) || 'te';
-  const T = (key, ...args) => UI.t(lang(), key, ...args);
+  // A construction ledger is its own setup: no farm words or icons (keys ending _site replace them)
+  const isSite = () => !!(state && state.works && state.works.some((k) => k.catId === 'c_site'));
+  const SITE_KEYS = new Set(UI.keys.filter((k) => k.endsWith('_site')));
+  const T = (key, ...args) => UI.t(lang(), isSite() && SITE_KEYS.has(key + '_site') ? key + '_site' : key, ...args);
+  const KIND_ICON = () => (isSite() ? '🏗️' : '🌾');
   const uiDate = (iso) => I18N.fmtDate(iso, UI.uiLang(lang()));
   // amounts the way people say them: "పదిహేను వందలు" (sayAmt) / "పదిహేను వందల రూపాయలు" (sayRs, before the word rupees)
   const sayAmt = (n) => I18N.amountWords(n, UI.uiLang(lang()));
@@ -476,6 +480,11 @@
   // ======================================================================
   // TODAY — 1 speak · 2 check · 3 receipts
   // ======================================================================
+  const EXAMPLES_SITE = {
+    te: 'గోపాల్ మేస్త్రీ, రవి హెల్పర్ వచ్చారు, రవి సగం రోజు. గోపాల్ కి 500 అడ్వాన్స్ ఇచ్చాను',
+    hi: 'गोपाल मिस्त्री और रवि हेल्पर आए, रवि आधा दिन, गोपाल को 500 एडवांस दिया',
+    en: 'Gopal mason and Ravi helper came, Ravi half day, Gopal 500 advance',
+  };
   const EXAMPLES = {
     te: 'అందరూ వచ్చారు, లక్ష్మి సగం రోజు, మురుగన్ రాలేదు. రమేష్ కి 500 అడ్వాన్స్ ఇచ్చాను',
     hi: 'सब आए, राजू आधा दिन, मुरुगन नहीं आया, रमेश को 500 एडवांस दिया',
@@ -542,7 +551,7 @@
         ${!transcript && !draft && !lastSaved && !typing ? `<div class="try-say"><span class="try-label">${esc(T('try_saying'))}</span>${(trySet()[l] || trySet().en).map((t, k) => `<button class="try-chip no-speak" data-try="${k}">“${esc(t)}”</button>`).join('')}</div>` : ''}
 
         <div id="bubble" class="bubble ${transcript || typing ? '' : 'empty'} ${typing ? 'editing' : ''}">
-          <textarea id="transcript" rows="2" ${typing ? '' : 'readonly'} placeholder="${esc(typing ? T('type_here') + (EXAMPLES[l] || EXAMPLES.en) : T('bubble_empty'))}">${esc(transcript)}</textarea>
+          <textarea id="transcript" rows="2" ${typing ? '' : 'readonly'} placeholder="${esc(typing ? T('type_here') + ((isSite() ? EXAMPLES_SITE : EXAMPLES)[l] || (isSite() ? EXAMPLES_SITE : EXAMPLES).en) : T('bubble_empty'))}">${esc(transcript)}</textarea>
           <div id="interim" class="interim"></div>
           <div class="bubble-actions">
             <button class="icon-pill" id="typeBtn">${esc(typing ? T('done') : T('type_edit'))}</button>
@@ -624,7 +633,7 @@
       b.onclick = () => { typing = false; transcript = (trySet()[$lang.value] || trySet().en)[Number(b.dataset.try)]; understand(); };
     });
     document.getElementById('example').onclick = () => {
-      typing = false; transcript = EXAMPLES[$lang.value] || EXAMPLES.te; $t.value = transcript; understand();
+      typing = false; transcript = (isSite() ? EXAMPLES_SITE : EXAMPLES)[$lang.value] || (isSite() ? EXAMPLES_SITE : EXAMPLES).te; $t.value = transcript; understand();
     };
     document.getElementById('understand').onclick = () => { typing = false; transcript = $t.value; understand(); };
 
@@ -790,7 +799,7 @@
           <button class="icon-pill hear" id="hearBack">${esc(T('hear_back'))}<span class="bars"><i></i><i></i><i></i></span></button>
         </div>
         <div class="heard-line">“${esc(readBackLines().slice(1, -1).join(' ') || readBackLines()[0])}”</div>
-        ${state.works.length && draft.items.length ? `<label class="chip-input day-work">🌾 ${esc(T('work_today'))} <select id="dayWork">${workOptions('', T('keep_each'))}</select></label>` : ''}
+        ${state.works.length && draft.items.length ? `<label class="chip-input day-work">${KIND_ICON()} ${esc(T('work_today'))} <select id="dayWork">${workOptions('', T('keep_each'))}</select></label>` : ''}
 
         ${draft.newNames.map((n, k) => `
           <div class="newname" data-k="${k}">
@@ -1255,7 +1264,7 @@
           </div>
           <div>
             <strong>${esc(T('just_say'))}</strong> ${esc(T('say_work'))}
-            <div class="muted">${esc(T('eg'))} “పత్తి ఏరుడు, రోజుకి 500, పత్తి” · “మిరప కోత, ఎకరానికి 3000, మిరప” · “धान कटाई, प्रति एकड़ 2500, धान”</div>
+            <div class="muted">${esc(T('eg'))} ${esc(T('work_eg'))}</div>
             <div id="workHeard" class="interim"></div>
           </div>
         </div>
@@ -1265,16 +1274,16 @@
             <legend>${esc(T('step_crop'))}</legend>
             <div class="row gap wrap">
               <label class="field grow">${esc(T('crop'))} <select name="catId" id="wCat">${cats.map((c) => `<option value="${c.id}">${esc(catNameUI(c))}</option>`).join('')}<option value="__new">${esc(T('new_crop'))}</option></select></label>
-              <label class="field grow" id="newCatField" hidden>${esc(T('new_crop_name'))} <input name="newCat" placeholder="శనగలు"></label>
+              <label class="field grow" id="newCatField" hidden>${esc(T('new_crop_name'))} <input name="newCat" placeholder="${esc(T('new_crop_ph'))}"></label>
             </div>
           </fieldset>
           <fieldset>
             <legend>${esc(T('step_work'))}</legend>
             <div class="row gap wrap">
-              <label class="field grow">${esc(T('work_name'))} <input name="name" placeholder="పత్తి ఏరుడు"></label>
+              <label class="field grow">${esc(T('work_name'))} <input name="name" placeholder="${esc(T('work_name_ph'))}"></label>
               <label class="field rate-field">${esc(T('rate'))} <input name="rate" type="number" min="0" step="50" value="500"></label>
               <div class="field"><span>${esc(T('unit'))}</span>
-                <div class="seg unit-seg" role="group"><button type="button" data-u="day" class="on">${esc(T('unit_day'))}</button><button type="button" data-u="acre">${esc(T('unit_acre'))}</button></div>
+                <div class="seg unit-seg" role="group"><button type="button" data-u="day" class="on">${esc(T('unit_day'))}</button>${isSite() ? '' : `<button type="button" data-u="acre">${esc(T('unit_acre'))}</button>`}</div>
                 <input type="hidden" name="unit" value="day">
               </div>
             </div>
@@ -1290,13 +1299,13 @@
       ${cats.map((c, ci) => {
         const ks = state.works.filter((k) => k.catId === c.id);
         return `<section class="card crop-card stagger" style="--i:${ci}">
-          <div class="row between"><h2>🌾 ${esc(catNameUI(c))}</h2><span class="muted tiny">${ks.length}</span></div>
+          <div class="row between"><h2>${KIND_ICON()} ${esc(catNameUI(c))}</h2><span class="muted tiny">${ks.length}</span></div>
           ${ks.map((k) => `
             <div class="work-row">
               <div class="grow"><strong>${esc(workNameUI(k))}</strong><div class="tiny muted">${esc(otherNames(k))}</div></div>
               <span class="pill">${esc(T('n_people', usage(k.id)))}</span>
               <label class="rate-in">₹<input type="number" min="0" step="50" value="${k.rate}" data-rate="${k.id}" aria-label="${esc(T('rate'))}"></label>
-              <select data-unit="${k.id}" aria-label="${esc(T('unit'))}"><option value="day" ${k.unit === 'day' ? 'selected' : ''}>${esc(T('unit_day'))}</option><option value="acre" ${k.unit === 'acre' ? 'selected' : ''}>${esc(T('unit_acre'))}</option></select>
+              <select data-unit="${k.id}" aria-label="${esc(T('unit'))}"><option value="day" ${k.unit === 'day' ? 'selected' : ''}>${esc(T('unit_day'))}</option>${isSite() && k.unit !== 'acre' ? '' : `<option value="acre" ${k.unit === 'acre' ? 'selected' : ''}>${esc(T('unit_acre'))}</option>`}</select>
             </div>`).join('') || `<p class="muted tiny">—</p>`}
         </section>`;
       }).join('')}`;
@@ -1321,7 +1330,7 @@
     const showPreview = (heard, p) => {
       const cropTxt = p.catId ? catNameUI(state.categories.find((c) => c.id === p.catId)) : p.newCat ? '＋ ' + p.newCat : '';
       const chips = [
-        cropTxt && `<span class="pill">🌾 ${esc(cropTxt)}</span>`,
+        cropTxt && `<span class="pill">${KIND_ICON()} ${esc(cropTxt)}</span>`,
         p.name && `<span class="pill">🛠️ ${esc(p.name)}</span>`,
         p.rate && `<span class="pill ok">₹${p.rate} ${esc(p.unit === 'acre' ? T('unit_acre') : T('unit_day'))}</span>`,
       ].filter(Boolean).join(' ');
@@ -1429,7 +1438,7 @@
               <div class="row gap">${avatar(dn(w))}<div class="grow"><strong>${esc(dn(w))}</strong><div class="tiny muted">${esc(langLabel(w.lang))}</div></div><span class="go">→</span></div>
               <div class="big-num ${w.balance < 0 ? 'neg' : ''}">${rupees(Math.abs(w.balance))}</div>
               <div class="tiny muted">${esc(w.balance < 0 ? T('adv_recover') : w.balance > 0 ? T('due_worker') : T('settled'))} · ${esc(T('n_days', w.days))}</div>
-              ${workById(w.workId) ? `<div class="tiny work-tag">🌾 ${esc(workNameUI(workById(w.workId)))} · ₹${workById(w.workId).rate}${esc(workById(w.workId).unit === 'acre' ? T('per_acre') : T('per_day'))}</div>` : `<div class="tiny muted">${rupees(w.wage)}${esc(T('per_day'))}</div>`}
+              ${workById(w.workId) ? `<div class="tiny work-tag">${KIND_ICON()} ${esc(workNameUI(workById(w.workId)))} · ₹${workById(w.workId).rate}${esc(workById(w.workId).unit === 'acre' ? T('per_acre') : T('per_day'))}</div>` : `<div class="tiny muted">${rupees(w.wage)}${esc(T('per_day'))}</div>`}
               <div class="row gap tiny">${w.pending ? `<span class="pill wait">${esc(T('n_waiting', w.pending))}</span>` : ''}${w.disputed ? `<span class="pill bad">${esc(T('n_disputed', w.disputed))}</span>` : ''}</div>
             </a>`).join('') || `<p class="muted">${esc(T('no_workers'))}</p>`}
         </div>
