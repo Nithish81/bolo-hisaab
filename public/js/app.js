@@ -491,6 +491,13 @@
     hi: ['राजू और लक्ष्मी आज आए', 'सुरेश को छोड़कर सब आए', 'रमेश आधा दिन, 300 एडवांस'],
   };
 
+  const TRY_SITE = {
+    en: ['Gopal mason and Ravi helper came today', 'Gave Ravi 500 advance', 'Gopal half day'],
+    te: ['గోపాల్ మేస్త్రీ, రవి హెల్పర్ ఈరోజు వచ్చారు', 'రవికి 500 అడ్వాన్స్ ఇచ్చాను', 'గోపాల్ సగం రోజు'],
+    hi: ['गोपाल मिस्त्री और रवि हेल्पर आज आए', 'रवि को 500 एडवांस दिया', 'गोपाल आधा दिन'],
+  };
+  const trySet = () => (state && state.works && state.works.some((k) => k.id === 'k_mason') ? TRY_SITE : TRY);
+
   let transcript = '';     // what was heard / typed, kept across re-renders
   let typing = false;      // keyboard mode
   let animateEntries = false;
@@ -532,7 +539,7 @@
           <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
           <div id="micHint" class="mic-hint">${esc(micOk ? T('mic_hint') : T('mic_hint_nomic'))}</div>
         </div>
-        ${!transcript && !draft && !lastSaved && !typing ? `<div class="try-say"><span class="try-label">${esc(T('try_saying'))}</span>${(TRY[l] || TRY.en).map((t, k) => `<button class="try-chip no-speak" data-try="${k}">“${esc(t)}”</button>`).join('')}</div>` : ''}
+        ${!transcript && !draft && !lastSaved && !typing ? `<div class="try-say"><span class="try-label">${esc(T('try_saying'))}</span>${(trySet()[l] || trySet().en).map((t, k) => `<button class="try-chip no-speak" data-try="${k}">“${esc(t)}”</button>`).join('')}</div>` : ''}
 
         <div id="bubble" class="bubble ${transcript || typing ? '' : 'empty'} ${typing ? 'editing' : ''}">
           <textarea id="transcript" rows="2" ${typing ? '' : 'readonly'} placeholder="${esc(typing ? T('type_here') + (EXAMPLES[l] || EXAMPLES.en) : T('bubble_empty'))}">${esc(transcript)}</textarea>
@@ -614,7 +621,7 @@
     };
 
     document.querySelectorAll('[data-try]').forEach((b) => {
-      b.onclick = () => { typing = false; transcript = (TRY[$lang.value] || TRY.en)[Number(b.dataset.try)]; understand(); };
+      b.onclick = () => { typing = false; transcript = (trySet()[$lang.value] || trySet().en)[Number(b.dataset.try)]; understand(); };
     });
     document.getElementById('example').onclick = () => {
       typing = false; transcript = EXAMPLES[$lang.value] || EXAMPLES.te; $t.value = transcript; understand();
@@ -790,7 +797,7 @@
             <div>👤 ${esc(T('new_name'))} <strong>${esc(n.name)}</strong>${n.heard !== n.name ? ` <span class="muted">(${esc(n.heard)})</span>` : ''}</div>
             <form class="row gap wrap" data-newname="${k}">
               <select name="lang" title="${esc(T('f_lang'))}">${langOptions(newWorkerLang(), false)}</select>
-              <input name="wage" type="number" min="0" step="10" value="${newWorkerWage()}" title="${esc(T('f_wage'))}" style="width:90px">
+              <input name="wage" type="number" min="0" step="10" value="${newWorkerWage(n.workId)}" title="${esc(T('f_wage'))}" style="width:90px">
               <input name="name" value="${esc(n.name)}" title="${esc(T('f_name'))}" style="width:120px">
               <button class="btn small primary">${esc(T('add_name', UI.uiLang(lang()) === 'en' ? n.name : (n.heard || n.name)))}</button>
             </form>
@@ -902,7 +909,7 @@
         const n = draft.newNames[Number(form.dataset.newname)];
         try {
           const aliases = [n.heard].filter((a) => a && a !== form.name.value);
-          await api('POST', '/api/workers', { name: form.name.value, aliases, lang: form.lang.value, wage: form.wage.value });
+          await api('POST', '/api/workers', { name: form.name.value, aliases, lang: form.lang.value, wage: form.wage.value, workId: n.workId || null });
           toast(T('added', form.name.value));
           await refresh();
           const keepDate = draft.date;
@@ -925,7 +932,9 @@
   // A new person is added in the owner's own language (changeable in the form)
   const WORKER_LANGS = ['te', 'hi', 'ta', 'kn', 'mr', 'bn', 'en'];
   function newWorkerLang() { const l = String(lang()).slice(0, 2); return WORKER_LANGS.includes(l) ? l : 'te'; }
-  function newWorkerWage() {
+  function newWorkerWage(workId) {
+    const own = workId && workById(workId);
+    if (own && own.unit !== 'acre') return own.rate;   // "Gopal mason" → the mason's day rate
     // the per-day rate most of today's workers are on, else 500
     const counts = {};
     for (const it of (draft && draft.items) || []) { const k = workById(it.workId); if (k && k.unit !== 'acre' && it.work) counts[k.rate] = (counts[k.rate] || 0) + 1; }
@@ -2150,7 +2159,14 @@
         <h2>${esc(T('demo'))}</h2>
         <div class="row gap wrap">
           <button class="btn" id="resetDemo">${esc(T('reset_demo'))}</button>
-          <button class="btn ghost danger" id="clearAll">${esc(T('start_empty'))}</button>
+          <button class="btn primary" id="ownStart">${esc(T('own_start'))}</button>
+        </div>
+        <div id="ownChooser" class="own-chooser" hidden>
+          <p><strong>${esc(T('own_q'))}</strong></p>
+          <div class="row gap wrap">
+            <button class="btn big" data-kind="farm">🌾 ${esc(T('own_farm'))}</button>
+            <button class="btn big" data-kind="construction">🏗️ ${esc(T('own_site'))}</button>
+          </div>
         </div>
       </section>`;
     Shell.wireSettings($app);
@@ -2168,10 +2184,17 @@
       if (!(await Shell.dialog({ text: T('confirm_reset'), yes: T('yes_reset') }))) return;
       await api('POST', '/api/demo/reset', { seed: true }); draft = null; lastSaved = null; toast(T('demo_loaded')); location.hash = '#/today';
     };
-    document.getElementById('clearAll').onclick = async () => {
-      if (!(await Shell.dialog({ text: T('confirm_clear'), yes: T('yes_clear'), danger: true }))) return;
-      await api('POST', '/api/demo/reset', { seed: false }); draft = null; lastSaved = null; toast(T('cleared')); location.hash = '#/workers';
-    };
+    const $own = document.getElementById('ownStart');
+    if ($own) $own.onclick = () => { const c = document.getElementById('ownChooser'); c.hidden = !c.hidden; if (!c.hidden) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    document.querySelectorAll('#ownChooser [data-kind]').forEach((b) => {
+      b.onclick = async () => {
+        const kind = b.dataset.kind;
+        const label = T(kind === 'construction' ? 'own_site' : 'own_farm');
+        if (!(await Shell.dialog({ text: T('own_confirm', label), yes: T('own_yes'), danger: true }))) return;
+        await api('POST', '/api/demo/reset', { seed: false, kind }); draft = null; lastSaved = null; transcript = '';
+        await refresh(); toast(T('own_done')); location.hash = '#/today';
+      };
+    });
   }
 
   // ======================================================================

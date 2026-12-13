@@ -279,7 +279,7 @@ route('POST', '/api/ai/tts', async (req, p, res) => {
 
 route('POST', '/api/demo/reset', async (req) => {
   const b = await readBody(req);
-  await store.reset();
+  await store.reset(b.kind === 'construction' || b.kind === 'farm' ? b.kind : undefined);
   if (b.seed !== false) { seed(store); await store.save(); }
   return { ok: true };
 });

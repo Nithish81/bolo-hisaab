@@ -32,6 +32,24 @@ function defaultWorks() {
   return { categories, works };
 }
 
+/*
+ * Work types for a building site. Starting day rates from published 2026 rate lists
+ * (a mason + helper team ≈ ₹1,450–2,150 a day); every contractor changes them in one tap.
+ */
+function constructionWorks() {
+  const categories = [
+    { id: 'c_site', names: { te: 'నిర్మాణం', hi: 'निर्माण', en: 'Construction' } },
+  ];
+  const works = [
+    { id: 'k_mason', catId: 'c_site', names: { te: 'తాపీ మేస్త్రీ', hi: 'राजमिस्त्री', en: 'Mason' }, aliases: ['మేస్త్రీ', 'తాపీ', 'mason', 'mistri', 'mestri', 'मिस्त्री', 'राजमिस्त्री'], rate: 1000, unit: 'day' },
+    { id: 'k_helper', catId: 'c_site', names: { te: 'కూలీ (హెల్పర్)', hi: 'मज़दूर (हेल्पर)', en: 'Helper' }, aliases: ['హెల్పర్', 'helper', 'labour', 'labor', 'हेल्पर', 'मज़दूर', 'मजदूर'], rate: 700, unit: 'day' },
+    { id: 'k_centring', catId: 'c_site', names: { te: 'సెంట్రింగ్', hi: 'सेंटरिंग', en: 'Centring' }, aliases: ['centring', 'centering', 'shuttering', 'సెంట్రింగ్', 'सेंटरिंग'], rate: 950, unit: 'day' },
+    { id: 'k_painter', catId: 'c_site', names: { te: 'పెయింటర్', hi: 'पेंटर', en: 'Painter' }, aliases: ['painter', 'painting', 'పెయింటింగ్', 'पेंटिंग'], rate: 850, unit: 'day' },
+    { id: 'k_electrician', catId: 'c_site', names: { te: 'ఎలక్ట్రీషియన్', hi: 'इलेक्ट्रीशियन', en: 'Electrician' }, aliases: ['electrician', 'electrical', 'wiring', 'ఎలక్ట్రీషియన్', 'बिजली'], rate: 1000, unit: 'day' },
+  ];
+  return { categories, works };
+}
+
 class Store {
   constructor(file, opts) {
     this.file = file;
@@ -93,7 +111,14 @@ class Store {
     return this.writing;
   }
 
-  reset() { this.data = EMPTY(); return this.save(); }
+  // kind: 'farm' (default) or 'construction'. The owner's language and name are kept.
+  reset(kind) {
+    const keep = this.data && this.data.settings;
+    this.data = EMPTY();
+    if (kind === 'construction') Object.assign(this.data, constructionWorks());
+    if (keep && kind) this.data.settings = Object.assign(this.data.settings, keep);
+    return this.save();
+  }
 
   // ----- crops & work types -----
   work(id) { return this.data.works.find((k) => k.id === id); }
@@ -371,4 +396,4 @@ function cleanList(v) {
   return [];
 }
 
-module.exports = { Store, defaultWorks };
+module.exports = { Store, defaultWorks, constructionWorks };

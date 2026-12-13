@@ -777,3 +777,9 @@ html.scrolled #paySay::before { content: "🔊"; font-size: 1.15rem; }
 html.hc .try-chip { border: 2px solid currentColor; }
 .try-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 10px; }
 .try-qr img { background: #fff; padding: 10px; border-radius: 14px; width: 220px; height: 220px; }
+
+/* Settings: "Start my own ledger" → Farm / Construction */
+.own-chooser { margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--soft, rgba(0,0,0,.04)); animation: bh-fadein-own .25s ease both; }
+.own-chooser .btn.big { flex: 1 1 140px; }
+@keyframes bh-fadein-own { from { opacity: 0; transform: translateY(-4px); } }
+.own-chooser .btn { white-space: normal; }

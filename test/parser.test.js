@@ -346,3 +346,17 @@ test('a new Telugu name is offered without commas too', () => {
   }
   assert.strictEqual(P.parse('లక్ష్మీ కలప తీయుడు', W, { works, categories }).newNames.length, 0);
 });
+
+test('construction ledger: unknown workers next to a work word are offered with that work', () => {
+  const { constructionWorks } = require('../server/store.js');
+  const { works, categories } = constructionWorks();
+  for (const t of ['Gopal mason and Ravi helper came today', 'గోపాల్ మేస్త్రీ, రవి హెల్పర్ ఈరోజు వచ్చారు', 'गोपाल मिस्त्री और रवि हेल्पर आज आए']) {
+    const r = P.parse(t, [], { works, categories });
+    assert.deepStrictEqual(r.newNames.map((n) => n.workId), ['k_mason', 'k_helper'], t);
+    const W2 = [{ id: 'g', name: 'Gopal', aliases: ['గోపాల్', 'गोपाल'] }, { id: 'r', name: 'Ravi', aliases: ['రవి', 'रवि'] }];
+    const r2 = P.parse(t, W2, { works, categories });
+    assert.strictEqual(r2.items.find((i) => i.workerId === 'g').workId, 'k_mason', t);
+    assert.strictEqual(r2.items.find((i) => i.workerId === 'r').workId, 'k_helper', t);
+  }
+  assert.strictEqual(P.parse('రవికి 500 అడ్వాన్స్ ఇచ్చాను', [], { works, categories }).newNames[0].heard, 'రవి');
+});

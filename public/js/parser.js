@@ -464,6 +464,9 @@
 
   const NEW_MARKERS = new Set(['kotaga', 'kottaga', 'kotta', 'kota', 'peru', 'new', 'naya', 'nayi', 'naye', 'extra', 'name', 'naam', 'nam'].map(norm));
 
+  // "రవికి" (to Ravi) → "రవి": drop a Telugu case ending from an unknown name
+  function baseName(raw) { return String(raw).replace(/(?<=[\u0C00-\u0C7F]{2})(కి|కు|కీ|ని|తో|ది)$/u, ''); }
+
   function displayName(raw) {
     const lat = transliterateWord(raw).replace(/aa/g, 'a').replace(/ii/g, 'i').replace(/uu/g, 'u').replace(/[^a-z]/gi, '');
     return lat ? lat.charAt(0).toUpperCase() + lat.slice(1).toLowerCase() : raw;
@@ -504,7 +507,7 @@
       // "...I gave HIM 200" / "sorry, 300" → the worker just talked about
       if (!group.length && !groupAll && a.any && (a.pronoun || a.fix || !others.length) && lastGroup.length) target = lastGroup;
 
-      if (!target.length && !groupAll && a.workId && !a.amounts.length && !a.acres) {
+      if (!target.length && !groupAll && a.workId && !a.amounts.length && !a.acres && !others.some((o) => o.cap)) {
         dayWorkId = a.workId; // "ఈ రోజు పత్తిలో…" — the day's work for everyone
       } else if (!target.length && !groupAll) {
         if (a.any) {
@@ -513,7 +516,7 @@
           // "Rahul and Priya came" → both; in Indian scripts (no capitals) only the first unknown word
           const caps = ok.filter((o) => o.cap);
           for (const cand of (caps.length ? caps : ok.slice(0, 1))) {
-            if (!newNames.some((n) => n.key === cand.key)) newNames.push({ heard: cand.raw, name: displayName(cand.raw), key: cand.key, snippet: snippet.join(' ') });
+            if (!newNames.some((n) => n.key === cand.key)) newNames.push({ heard: baseName(cand.raw), name: displayName(baseName(cand.raw)), key: cand.key, snippet: snippet.join(' '), workId: a.workId || null });
           }
         }
       } else {
@@ -556,7 +559,7 @@
         for (const o of others) {
           if (!o.cap || o.key.length < 3 || NOT_NAMES.has(o.key) || /^\d/.test(o.key)) continue;
           if (newNames.some((n) => n.key === o.key)) continue;
-          newNames.push({ heard: o.raw, name: displayName(o.raw), key: o.key, snippet: snippet.join(' ') });
+          newNames.push({ heard: baseName(o.raw), name: displayName(baseName(o.raw)), key: o.key, snippet: snippet.join(' ') });
         }
       }
       group = []; groupAll = false; attrs = newAttrs(); snippet = []; others = [];
@@ -639,7 +642,7 @@
         // after "new / కొత్తగా / పేరు", or right before "came / వచ్చింది"
         let j = i + 1; while (tokens[j] && tokens[j].kind === 'other' && NOT_NAMES.has(tokens[j].key)) j++;
         const prev = tokens[i - 1];
-        const likely = (prev && prev.key && NEW_MARKERS.has(prev.key)) || (tokens[j] && tokens[j].kind === 'present');
+        const likely = (prev && prev.key && NEW_MARKERS.has(prev.key)) || (tokens[j] && (tokens[j].kind === 'present' || (tokens[j].kind === 'work' && (!prev || prev.kind === 'sep'))));
         others.push({ raw: t.raw, key: t.key, cap: /^[A-Z][a-z]+$/.test(t.raw) || (likely && !/^[a-z]+$/i.test(t.raw)) });
       }
     }
@@ -669,7 +672,7 @@
       transcript: text,
       items: out,
       unmatched: unmatched.filter((s) => s.trim()),
-      newNames: newNames.map(({ heard, name, snippet }) => ({ heard, name, snippet })),
+      newNames: newNames.map(({ heard, name, snippet, workId }) => ({ heard, name, snippet, workId: workId || null })),
       allPresent: !!allPresent,
       dayWorkId,
     };
