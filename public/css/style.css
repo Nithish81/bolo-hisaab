@@ -299,7 +299,7 @@ body { background: radial-gradient(1200px 400px at 50% -120px, #e8efe6 0, var(--
 .stagger { animation: rise .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 55ms); }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 body.lang-switch #app { animation: langfade .4s var(--ease); }
-@keyframes langfade { 0% { opacity: .35; filter: blur(1.5px); } 100% { opacity: 1; filter: none; } }
+@keyframes langfade { 0% { opacity: .35; } 100% { opacity: 1; } }
 
 /* mic: lift on hover, press on tap, sound waves while listening */
 .mic-ring { position: relative; display: grid; place-items: center; width: 190px; height: 190px; }
@@ -749,10 +749,10 @@ html.scrolled .view-toggle.sticky-head { box-shadow: 0 6px 14px -8px rgba(0,0,0,
 html.hc.scrolled .sticky-head, html.hc .today-head.sticky-head { background: #fff; }
 
 /* tab change: slide in from the side you are going to (follows swipe direction) */
-#app.slide-l { animation: bh-slide-l .3s var(--ease) both; }
-#app.slide-r { animation: bh-slide-r .3s var(--ease) both; }
-@keyframes bh-slide-l { from { opacity: 0; transform: translateX(42px); } to { opacity: 1; transform: none; } }
-@keyframes bh-slide-r { from { opacity: 0; transform: translateX(-42px); } to { opacity: 1; transform: none; } }
+#app.slide-l { animation: bh-slide-l .22s var(--ease) both; }
+#app.slide-r { animation: bh-slide-r .22s var(--ease) both; }
+@keyframes bh-slide-l { from { opacity: 0; transform: translate3d(24px,0,0); } to { opacity: 1; transform: none; } }
+@keyframes bh-slide-r { from { opacity: 0; transform: translate3d(-24px,0,0); } to { opacity: 1; transform: none; } }
 #app { touch-action: pan-y; }
 @media (prefers-reduced-motion: reduce) { #app.slide-l, #app.slide-r { animation: none; } }
 .people { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
@@ -786,9 +786,19 @@ html.hc .try-chip { border: 2px solid currentColor; }
 
 /* Finale polish (13 Dec) */
 /* the shrunk title bar is solid, never see-through */
-html.scrolled .today-head.sticky-head { background: var(--bg); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+html.scrolled .today-head.sticky-head { background: var(--bg); }
 /* complaint card: calmer, compact strip under the mic */
 .issues-card { padding: 14px 16px; border-left: 5px solid #C2502E; }
 .issues-card > h2 { font-size: 1.02rem; margin-bottom: 8px; }
 /* rate box on worker cards: quiet solid field instead of a dashed box */
 .inline-num { border: 1px solid #e6dcc7; background: #fffdf7; }
+
+/* 13 Dec: phone polish. Workers wrap instead of hiding behind a fade; the date never gets cut. */
+.people { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.day-bar { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+@media (max-width: 480px) {
+  .day-bar-cell { padding: 4px 6px 4px 10px; gap: 4px; font-size: 1rem; }
+  .day-bar-cell input[type=date] { font-size: .98rem; letter-spacing: -.2px; padding: 8px 0; }
+  .day-bar-cell input[type=date]::-webkit-calendar-picker-indicator { margin-left: 2px; padding: 0; }
+}
+#app.slide-l, #app.slide-r, #app.page-in > * { will-change: transform, opacity; }

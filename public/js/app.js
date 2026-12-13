@@ -440,7 +440,7 @@
       else if (on && y < 12) { on = false; document.documentElement.classList.remove('scrolled'); }
     }, { passive: true });
   })();
-  async function router() {
+  async function router(quiet) {
     stopSpeaking();
     if (listener.active) listener.stop();
     const hash = location.hash.replace(/^#\/?/, '') || 'today';
@@ -450,11 +450,21 @@
     const dir = tabNow >= 0 && prevTab >= 0 && tabNow !== prevTab ? (tabNow > prevTab ? 'slide-l' : 'slide-r') : 'page-in';
     if (tabNow >= 0) prevTab = tabNow;
     $app.style.transform = ''; $app.style.transition = '';
-    $app.classList.remove('page-in', 'slide-l', 'slide-r'); void $app.offsetWidth; $app.classList.add(dir);
-    if (dir !== 'page-in') window.scrollTo(0, 0);
+    if (quiet !== true) {
+      $app.classList.remove('page-in', 'slide-l', 'slide-r'); void $app.offsetWidth; $app.classList.add(dir);
+      if (dir !== 'page-in') window.scrollTo(0, 0);
+    }
     try {
       if (page === 'r') return renderReceipt(arg);
-      await refresh();
+      // Draw the tab at once from the data we already have; fetch fresh data in the background
+      // and redraw quietly only if something changed (no waiting on the network between tabs).
+      if (state && quiet !== true) {
+        const snap = JSON.stringify(state), myHash = location.hash;
+        refresh().then(() => {
+          const busy = (document.activeElement && document.activeElement.matches('input,textarea,select')) || listener.active;
+          if (location.hash === myHash && !busy && JSON.stringify(state) !== snap) router(true);
+        }).catch(() => {});
+      } else if (quiet !== true) await refresh();
       applyChrome();
       updateIssueBadge();
       if (!shellShown) { shellShown = true; setTimeout(() => { Shell.guide(); Shell.maybeOfferInstall(); }, 700); }
