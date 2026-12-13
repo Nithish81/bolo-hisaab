@@ -573,6 +573,9 @@
         <div class="people">${active.map((w) => `<a class="person" href="#/worker/${w.id}">${avatar(dn(w))}<span>${esc(dn(w))}<small>${rupees(w.wage)} · ${esc(w.lang)}</small></span></a>`).join('') || `<span class="muted">${esc(T('no_workers'))}</span>`}</div>
       </section>`;
 
+    // The mic comes first: a worker's complaint shows right under the speak card, not above it
+    const $issues = $app.querySelector('.issues-card'), $speak = $app.querySelector('.speak-card');
+    if ($issues && $speak) $speak.after($issues);
     const $t = document.getElementById('transcript');
     const $lang = document.getElementById('lang');
     wireIssues($app);
@@ -778,7 +781,7 @@
       ${opts.map(([v, lbl]) => `<button type="button" class="${it.work === v ? 'on' : ''}" data-i="${i}" data-work="${v}">${esc(lbl)}</button>`).join('')}
       <span class="seg-days ${isDays ? 'on' : ''}">
         <button type="button" data-i="${i}" data-days="-1" aria-label="-1">−</button>
-        <b>${isDays ? it.work : '·'}</b> ${esc(T('days_unit'))}
+        ${isDays ? `<b>${it.work}</b> ` : ''}${esc(T('days_unit'))}
         <button type="button" data-i="${i}" data-days="1" aria-label="+1">＋</button>
       </span>
     </div>`;

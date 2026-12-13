@@ -783,3 +783,12 @@ html.hc .try-chip { border: 2px solid currentColor; }
 .own-chooser .btn.big { flex: 1 1 140px; }
 @keyframes bh-fadein-own { from { opacity: 0; transform: translateY(-4px); } }
 .own-chooser .btn { white-space: normal; }
+
+/* Finale polish (13 Dec) */
+/* the shrunk title bar is solid, never see-through */
+html.scrolled .today-head.sticky-head { background: var(--bg); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+/* complaint card: calmer, compact strip under the mic */
+.issues-card { padding: 14px 16px; border-left: 5px solid #C2502E; }
+.issues-card > h2 { font-size: 1.02rem; margin-bottom: 8px; }
+/* rate box on worker cards: quiet solid field instead of a dashed box */
+.inline-num { border: 1px solid #e6dcc7; background: #fffdf7; }
